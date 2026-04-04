@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>随机人设生成器</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50; /* 清新绿 */
+            --secondary-color: #8BC34A;
+            --bg-color: #f0f4f8; /* 浅蓝灰背景 */
+            --card-bg: #ffffff;
+            --text-color: #333333;
+            --label-color: #666666;
+            --highlight-color: #FF5722; /* 醒目的橙红色用于彩蛋 */
+            --border-radius: 16px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            background: var(--card-bg);
+            padding: 30px 25px;
+            border-radius: var(--border-radius);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 500px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-top: 0;
+            margin-bottom: 25px;
+            font-size: 1.6rem;
+            font-weight: 700;
+        }
+
+        .input-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: var(--label-color);
+            font-size: 0.95rem;
+        }
+
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 14px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 1rem;
+            box-sizing: border-box;
+            transition: all 0.3s ease;
+            background-color: #fafafa;
+        }
+
+        input:focus {
+            border-color: var(--primary-color);
+            background-color: #fff;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+        }
+
+        button {
+            width: 100%;
+            padding: 16px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.3s;
+            margin-top: 10px;
+            box-shadow: 0 4px 6px rgba(76, 175, 80, 0.2);
+        }
+
+        button:active {
+            transform: scale(0.98);
+            background-color: #43a047;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        #result-area {
+            margin-top: 30px;
+            padding: 20px;
+            background: #fff;
+            border: 2px solid #e8f5e9;
+            border-radius: 12px;
+            display: none;
+            white-space: pre-wrap;
+            line-height: 1.8;
+            font-size: 1rem;
+            color: #444;
+            position: relative;
+        }
+
+        /* 结果区域的装饰线 */
+        #result-area::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 6px;
+            background-color: var(--primary-color);
+            border-top-left-radius: 10px;
+            border-bottom-left-radius: 10px;
+        }
+
+        .loading {
+            text-align: center;
+            color: var(--label-color);
+            font-style: italic;
+            display: none;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+
+        /* 彩蛋高亮样式 */
+        .highlight-text {
+            color: var(--highlight-color);
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+        
+        .warning-box {
+            background-color: #fff3e0;
+            border: 1px dashed var(--highlight-color);
+            padding: 10px;
+            border-radius: 8px;
+            color: #e65100;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎲 随机人设生成器</h1>
+    
+    <div class="input-group">
+        <label for="userName">输入名字 (留空随机):</label>
+        <input type="text" id="userName" placeholder="例如：夜静远">
+    </div>
+
+    <div class="input-group">
+        <label for="seedCount">生成数量:</label>
+        <input type="number" id="seedCount" value="1" min="1" max="10">
+    </div>
+
+    <button id="generateBtn" onclick="startGeneration()">开始生成</button>
+    
+    <div id="loading" class="loading">正在从宇宙数据库中抽取数据...</div>
+
+    <div id="result-area"></div>
+</div>
+
+<script>
+    // ==========================================
+    // 1. 数据定义区
+    // ==========================================
+
+    const surnames = ["赵", "钱", "孙", "李", "周", "吴", "郑", "王", "冯", "陈", "褚", "卫", "蒋", "沈", "韩", "杨", "朱", "秦", "尤", "许", "何", "吕", "施", "张", "孔", "曹", "严", "华", "金", "魏", "陶", "姜", "戚", "谢", "邹", "喻", "柏", "水", "窦", "章", "云", "苏", "潘", "葛", "奚", "范", "彭", "郎", "鲁", "韦", "昌", "马", "苗", "凤", "花", "方", "俞", "任", "袁", "柳", "酆", "鲍", "史", "唐", "费", "廉", "岑", "薛", "雷", "贺", "倪", "汤", "滕", "殷", "罗", "毕", "郝", "邬", "安", "常", "乐", "于", "时", "傅", "皮", "卞", "齐", "康", "伍", "余", "元", "卜", "顾", "孟", "平", "黄", "和", "穆", "萧", "尹", "姚", "邵", "湛", "汪", "祁", "毛", "禹", "狄", "米", "贝", "明", "臧", "计", "伏", "成", "戴", "谈", "宋", "茅", "庞", "熊", "纪", "舒", "屈", "项", "祝", "董", "梁", "杜", "阮", "蓝", "闵", "席", "季", "麻", "强", "贾", "路", "娄", "危", "江", "童", "颜", "郭", "梅", "盛", "林", "刁", "钟", "徐", "邱", "骆", "高", "夏", "蔡", "田", "樊", "胡", "凌", "霍", "虞", "万", "支", "柯", "昝", "管", "卢", "莫", "经", "房", "裘", "缪", "干", "解", "应", "宗", "丁", "宣", "邓", "郁", "单", "杭", "洪", "包", "诸", "左", "石", "崔", "吉", "钮", "龚", "程", "嵇", "邢", "滑", "裴", "陆", "荣", "翁", "荀", "羊", "於", "惠", "甄", "曲", "家", "封", "芮", "羿", "储", "靳", "汲", "邴", "糜", "松", "井", "段", "富", "巫", "乌", "焦", "巴", "弓", "牧", "隗", "山", "谷", "车", "侯", "宓", "蓬", "全", "郗", "班", "仰", "秋", "仲", "伊", "宫", "宁", "仇", "栾", "暴", "甘", "钭", "厉", "戎", "祖", "武", "符", "刘", "景", "詹", "束", "龙", "叶", "幸", "司", "韶", "郜", "黎", "蓟", "薄", "印", "宿", "白", "怀", "蒲", "邰", "从", "鄂", "索", "咸", "籍", "赖", "卓", "蔺", "屠", "蒙", "池", "乔", "阴", "鬱", "胥", "能", "苍", "双", "闻", "莘", "党", "翟", "谭", "贡", "劳", "逄", "姬", "申", "扶", "堵", "冉", "宰", "郦", "雍", "却", "璩", "桑", "桂", "濮", "牛", "寿", "通", "边", "扈", "燕", "冀", "郏", "浦", "尚", "农", "温", "别", "庄", "晏", "柴", "瞿", "阎", "充", "慕", "连", "茹", "习", "宦", "艾", "鱼", "容", "向", "古", "易", "慎", "戈", "廖", "庾", "终", "暨", "居", "衡", "步", "都", "耿", "满", "弘", "匡", "国", "文", "寇", "广", "禄", "阙", "东", "欧", "殳", "沃", "利", "蔚", "越", "夔", "隆", "师", "巩", "厍", "聂", "晁", "勾", "敖", "融", "冷", "訾", "辛", "阚", "那", "简", "饶", "空", "曾", "毋", "沙", "乜", "养", "鞠", "须", "丰", "巢", "关", "蒯", "相", "查", "后", "荆", "红", "游", "竺", "权", "逯", "盖", "益", "桓", "公"];
+    
+    const givenNames = ["伟", "芳", "娜", "秀英", "敏", "静", "丽", "强", "磊", "军", "洋", "勇", "艳", "杰", "娟", "涛", "明", "超", "秀兰", "霞", "平", "刚", "桂英", "华", "慧", "建", "玲", "辉", "芬", "英", "兰", "燕", "萍", "波", "浩", "亮", "子轩", "梓涵", "浩然", "欣怡", "一诺", "沐宸", "依诺", "宇轩", "可馨", "雨桐", "梦瑶", "俊杰", "诗涵", "博文", "佳怡", "致远", "思琪", "小明", "小红", "建国", "援朝"];
+
+    const genders = ["男", "女", "非二元性别", "机械生命体", "不可名状"];
+
+    const jobs = [
+        "在便利店值夜班的兼职大学生",
+        "被裁员后正在送外卖的前大厂程序员",
+        "隐居在深山里修炼千年但还没飞升的道士",
+        "其实是外星派来观察人类行为的卧底",
+        "拥有预知未来能力但只能预知下一秒天气的普通人",
+        "专门帮人找回丢失猫咪的私家侦探",
+        "在魔法世界开重庆火锅店的老板",
+        "因为写不出论文而意外穿越的研究生",
+        "被诅咒变成猫的王子的贴身管家",
+        "掌握着世界终极秘密但记性只有7秒的图书管理员",
+        "在赛博朋克世界里卖烤红薯的义体改造老大爷",
+        "能够听懂动物语言但被当成怪人的中学生",
+        "其实是游戏NPC但觉醒了自我意识的角色",
+        "时间管理局的临时工",
+        "专门收集人类梦境并贩卖的商人",
+        "全职儿女",
+        "互联网大厂专职‘背锅’的高级经理",
+        "在元宇宙里炒房的投机客",
+        "古神低语收听者",
+        "专业‘摸鱼学家’",
+        "异世界勇者招募中心的HR",
+        "试图用量子力学解释算命的江湖骗子",
+        "甲方需求翻译官",
+        "在末日废土上种植多肉植物的园丁", "在便利店值夜班的兼职大学生",
+    	"被裁员后正在送外卖的前大厂P8程序员",
+    	"隐居在深山里修炼千年但还没飞升的道士",
+    	"其实是外星派来观察人类行为的卧底",
+    	"拥有预知未来能力但只能预知下一秒天气的普通人",
+    	"专门帮人找回丢失猫咪的私家侦探",
+    	"在魔法世界开重庆火锅店的老板",
+   	"因为写不出论文而意外穿越的研究生",
+    	"被诅咒变成猫的王子的贴身管家",
+    	"掌握着世界终极秘密但记性只有7秒的图书管理员",
+    	"在赛博朋克世界里卖烤红薯的义体改造老大爷",
+    	"能够听懂动物语言但被当成怪人的中学生",
+    	"其实是游戏NPC但觉醒了自我意识的角色",
+    	"时间管理局的临时工",
+   	"专门收集人类梦境并贩卖的商人",
+   	"全职儿女，主要工作是陪父母打麻将",
+   	"互联网大厂专职‘背锅’的高级经理",
+   	"在元宇宙里炒房的投机客",
+   	"古神低语收听者（听力有点受损）",
+  	"专门给霸道总裁写土味情话的代笔",
+    	"在末日废土上种植多肉植物的园丁",
+    	"试图用量子力学解释算命的江湖骗子",
+    	"甲方需求翻译官（擅长把‘随便’翻译成具体代码）",
+    	"专业‘摸鱼学家’，擅长在工位上消失",
+    	"异世界勇者招募中心的HR",
+    // --- 新增网络热梗职业 ---
+    	"确诊为‘淡人’的佛系修仙者",
+    	"在小红书教人‘如何假装在巴黎’的摄影师",
+    	"专门帮人‘电子木鱼’积攒功德的程序员",
+    	"MBTI测试里的‘I人’保护协会主席",
+    	"在直播间喊‘321上链接’的咆哮主播",
+    	"试图用‘发疯文学’感化老板的实习生",
+    	"特种兵式旅游代言人，一天打卡八个城市",
+    	"靠‘蹭饭’为生的社交牛杂症患者",
+    	"在B站刷‘下次一定’的白嫖党首领",
+    	"专门研究‘鼠鼠文学’的社会观察员",
+    	"在朋友圈仅三天可见的神秘隐士",
+    	"把‘尊嘟假嘟’挂在嘴边的卖萌专家",
+    	"试图用‘科目三’舞步征服世界的舞者",
+    	"在闲鱼挂‘空气’出售的抽象艺术家",
+    	"相信‘肯德基疯狂星期四’是宗教仪式的信徒",
+    	"专门帮人‘避雷’但其实全是广子的博主",
+    	"在地铁上大声外放短视频的社死现场制造机",
+    	"把‘汗流浃背’写在脸上的面试者",
+    	"坚信‘泼天的富贵’马上轮到自己的锦鲤",
+    	"在工位上养‘绿萝’试图净化职场风水的大师"
+    ];
+
+    const traits = [
+         "极度社恐，但在网上是重拳出击的键盘侠",
+    "运气好到离谱，买泡面必有调料包以外的惊喜",
+    "是个路痴，在自己家里也能迷路",
+    "拥有怪力，能单手举起汽车，但拧不开瓶盖",
+    "说话总是带着一丝神秘的口音，其实只是大舌头",
+    "对金钱毫无概念，视金钱如粪土（因为真没有）",
+    "是个超级吃货，为了吃可以放弃尊严",
+    "有严重的洁癖，看到灰尘就抓狂，但自己房间像猪窝",
+    "是个熬夜冠军，白天永远睡不醒，靠咖啡续命",
+    "拥有过目不忘的能力，但只记得住无聊的数据",
+    "是个戏精，随时随地都在演内心大戏",
+    "对科技产品一窍不通，还在用诺基亚3310",
+    "是个幸运E，喝凉水都塞牙，走路必踩坑",
+    "拥有读心术，但只能听到别人肚子饿的声音",
+    "是个强迫症，看到不对称的东西就难受致死",
+    "间歇性踌躇满志，持续性混吃等死",
+    "社牛属性爆发，但在领导面前瞬间失语",
+    "表面高冷，内心是个疯狂的弹幕发射机",
+    "极度理性，连谈恋爱都要做Excel表格分析",
+    // --- 新增网络热梗性格 ---
+    "精神状态美丽，随时准备‘发疯’",
+    "典型的‘脆皮大学生’，打个喷嚏就骨折",
+    "重度‘拖延症’晚期，死线是第一生产力",
+    "‘讨好型人格’，连拒绝外卖小哥都觉得愧疚",
+    "‘恋爱脑’切除手术失败患者",
+    "‘杠精’转世，为了反对而反对",
+    "‘凡尔赛’大师，抱怨中带着炫耀",
+    "‘摆烂’之王，只要我躺得够快，镰刀就割不到我",
+    "‘社畜’魂燃烧，下班后依然秒回工作群",
+    "‘纯爱战神’，相信童话里都是骗人的",
+    "‘柠檬精’附体，看不得别人好",
+    "‘鸽王’本王，约定的事情从来不去",
+    "‘种草机’体质，买啥啥闲置",
+    "‘吃瓜’一线群众，哪里有瓜哪里就有我",
+    "‘玻璃心’，一说就哭，一哄就好",
+    "‘戏精’本精，生活处处是奥斯卡",
+    "‘咸鱼’翻身，还是咸鱼",
+    "‘工具人’觉悟，随叫随到",
+    "‘气氛组’组长，哪里冷场去哪里",
+    "‘反向Flag’旗手，说啥都不灵"
+    ];
+
+    const backgrounds = [
+        "出生在一个普通的家庭，直到18岁生日那天收到一封霍格沃茨录取通知书（过期了）",
+    "从小在孤儿院长大，最近发现院长是退休的超级反派",
+    "曾是某个神秘组织的实验体代号'小白鼠'，后来逃了出来",
+    "前世是拯救世界的英雄，这一世却失去了记忆，只记得爱吃红烧肉",
+    "在一次意外中被闪电劈中，获得了奇怪的力量（主要是头发变多了）",
+    "其实是某个大家族的私生子/女，刚刚被认回，正在争夺家产",
+    "来自另一个平行宇宙，不小心掉到了这里，正在想办法回去",
+    "被一个神秘的老人在路边捡到并抚养长大，老人其实是扫地僧",
+    "原本是普通人，某天醒来发现全世界的人都消失了，除了自己",
+    "是某个古老预言中选中的孩子，但预言书好像印错了行",
+    "其实是地球Online游戏的内测玩家，拥有GM权限但忘了密码",
+    "家族世代守护着一个秘密，秘密就是家里地下室全是手办",
+    // --- 新增网络热梗背景 ---
+    "小时候被‘拐卖’到豪门，结果发现是自己走错了门",
+    "其实是‘重生之我在霸总文里当路人甲’的主角",
+    "因为在网上喷人太多，被系统惩罚穿越到古代当太监",
+    "前世是‘键盘侠’，这辈子被封印了双手",
+    "其实是‘剧本杀’里的NPC，但拿错了剧本",
+    "因为‘点赞’太多，被外星人误认为是地球领袖",
+    "小时候掉进过‘米缸’，从此拥有了无限粮食",
+    "其实是‘短视频’算法选中的天选之子",
+    "因为‘熬夜’太狠，被阎王爷拒收",
+    "其实是‘元宇宙’里的BUG，被系统通缉",
+    "前世是‘舔狗’，这辈子决定只做自己",
+    "因为‘社恐’太严重，把自己封闭在了异空间",
+    "其实是‘网红’猫的转世，自带流量光环",
+    "因为‘乱立Flag’，被命运之神针对",
+    "其实是‘穿越小说’的作者，穿进了自己的书里",
+    "因为‘贪小便宜’，被骗到了传销组织（异世界分部）",
+    "其实是‘游戏代练’，被号主诅咒穿越",
+    "因为‘追星’太疯狂，被偶像的粉丝团扔到了异界",
+    "其实是‘盲盒’里的隐藏款，被拆出来了",
+    "因为‘说梦话’泄露了天机，被天庭追杀"
+];
+
+    const specialAbilities = [
+         "【元素操控】可以随意控制水火风土，但只能控制浴缸里的水",
+    "【时间暂停】每天只能使用一次，持续5秒，且不能移动",
+    "【瞬间移动】只能移动到自己去过的地方，且必须有地图",
+    "【治愈之光】能治愈所有伤病，但不能治愈脱发",
+    "【心灵感应】能读取半径10米内生物的想法，但全是杂音",
+    "【变形术】可以变成任何见过的动物，但变不回来需要充能",
+    "【无限背包】拥有一个异空间背包，但只能装下体积小于1立方厘米的东西",
+    "【幸运光环】周围发生好事的概率提升50%，坏事概率提升200%",
+    "【绝对防御】每天可抵挡一次致命攻击，代价是第二天拉肚子",
+    "【语言通晓】能听懂并说任何语言，包括猫语和WiFi信号",
+    "【代码具现化】能把脑子里的代码直接变成现实物体（仅限Bug）",
+    "【情绪传染】能让周围的人瞬间感到尴尬",
+    "【存在感消除】只要不说话，就没人能注意到你",
+    "【万物皆可修】只要敲两下，任何东西都能好（包括人际关系）",
+    // --- 新增网络热梗能力 ---
+    "【杠精反弹】所有批评你的话都会原封不动弹回对方嘴里",
+    "【欧皇附体】抽卡必出SSR，但买东西必涨价",
+    "【非酋护体】虽然倒霉，但总能因祸得福（比如躲过车祸）",
+    "【画饼充饥】能把老板画的饼变成真的食物（虽然很难吃）",
+    "【甩锅大法】任何错误都能瞬间转移到别人身上",
+    "【摸鱼隐身】在工作时间自动进入隐形状态",
+    "【种草光环】只要你推荐的东西，别人一定会买（然后后悔）",
+    "【吃瓜不湿鞋】身处八卦中心却永远不被牵连",
+    "【Flag回收站】立的Flag越多，获得的能量越强",
+    "【社恐屏障】自动屏蔽所有不想参加的社交活动",
+    "【凡尔赛力场】无意中说的话都会让别人嫉妒",
+    "【摆烂无敌】只要躺平，任何攻击都无法命中",
+    "【发疯冲击波】通过胡言乱语震慑敌人",
+    "【真香定律】无论之前多拒绝，最后一定会接受",
+    "【锦鲤跃迁】关键时刻总能运气爆棚",
+    "【键盘侠实体化】网上的喷人能力转化为物理攻击",
+    "【内存清理】能一键删除别人脑海中关于你的尴尬记忆",
+    "【美颜滤镜】在任何人眼中你都自带十级美颜",
+    "【热搜体质】做什么事都能瞬间登上头条",
+    "【断网护盾】在没有任何网络信号的地方战斗力翻倍"
+    ];
+
+    const quirks = [
+         "说话时会不自觉地带上口癖 '喵~'",
+    "紧张的时候会疯狂吃零食，尤其是辣条",
+    "看到圆形的东西就想踢一脚",
+    "睡觉必须抱着一个奇怪的玩偶，否则失眠",
+    "走路从来不走直线，一定要走S型",
+    "对特定的颜色（比如荧光绿）有莫名的恐惧",
+    "喜欢给遇到的每个人起外号，而且很难听",
+    "总是在奇怪的时间点打喷嚏，比如别人想他的时候",
+    "认为自己是某种动物的转世，通常是哈士奇",
+    "收藏了一堆没用的瓶盖，认为是硬通货",
+    "洗澡时一定要唱歌，而且必须是美声",
+    "吃东西前一定要拍照，并且修图半小时",
+    "看到进度条不是100%就浑身难受",
+    // --- 新增网络热梗怪癖 ---
+    "没事就喜欢‘扣1’，表示收到",
+    "看到‘免费’两个字就走不动道",
+    "习惯性‘点赞’，手指有肌肉记忆",
+    "睡觉前要刷手机，直到眼睛睁不开",
+    "喜欢‘截屏’保存聊天记录，但从来不看",
+    "听到‘在吗’就会心跳加速",
+    "喜欢‘囤积’塑料袋，觉得以后有用",
+    "没事就‘照镜子’，确认自己还帅/美",
+    "喜欢‘自言自语’，模拟对话场景",
+    "看到‘二维码’就想扫一下",
+    "喜欢‘收藏’视频，假装自己学会了",
+    "没事就‘刷新’页面，期待有新消息",
+    "喜欢‘试穿’衣服，但从来不买",
+    "看到‘排队’就想插队（或者远远看着）",
+    "喜欢‘闻’新书或新衣服的味道",
+    "没事就‘清缓存’，获得莫名快感",
+    "喜欢‘关灯’玩手机，虽然伤眼",
+    "看到‘打折’标签就兴奋",
+    "喜欢‘假装’很忙，其实是在发呆",
+    "没事就‘捏’泡泡纸，停不下来"
+    ];
+
+    // ==========================================
+    // 2. 工具函数与生成逻辑
+    // ==========================================
+
+    function getRandomItem(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function getRandomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function generateCharacter(nameInput) {
+        let finalName;
+        let isEasterEgg = false;
+
+        // 检查彩蛋：夜静远
+        if (nameInput && nameInput.trim().includes("夜静远")) {
+            isEasterEgg = true;
+            finalName = "夜静远";
+        } else if (!nameInput || nameInput.trim() === "") {
+            const surname = getRandomItem(surnames);
+            const givenName = getRandomItem(givenNames);
+            finalName = surname + givenName;
+        } else {
+            finalName = nameInput.trim();
+        }
+
+        let output = "";
+
+        if (isEasterEgg) {
+            // --- 夜静远专属剧情 ---
+            output += `<div class="warning-box">⚠️ 警告：检测到高能反应！隐藏角色已激活！ ⚠️</div>\n`;
+            output += `<span class="highlight-text">【姓名】: ${finalName}</span>\n`;
+            output += `【性别】: ？？？ (疑似超越性别)\n`;
+            output += `【年龄】: ∞ (永恒)\n`;
+            output += `【身高】: 无法测量 (随观察者变化)\n`;
+            output += `【体重】: 0 kg (由纯能量构成)\n`;
+            output += `【职业】: 时空之外的观测者 / 代码界的幽灵\n`;
+            output += `【性格】: 深不可测，看似平静实则掌控一切\n`;
+            output += `【身世】: 并非生于这个世界，而是从“创作者”的脑海中诞生。传说中，只要念出这个名字，随机算法就会失效。\n`;
+            output += `【能力】: 【绝对掌控】可以随意修改现实世界的参数\n`;
+            output += `【怪癖】: 喜欢在深夜看着屏幕发呆，似乎在等待谁的指令\n`;
+            output += `【等级】: Lv.∞\n`;
+            output += `【幸运值】: ???\n`;
+            output += `<span style="color:#d32f2f; font-weight:bold;">【系统提示】: 不要试图挑战他，夜夜是至高无上的存在，Ciallo～(∠・ω< )⌒。</span>\n`;
+            output += `--------------------------------\n\n`;
+        } else {
+            // --- 普通生成逻辑 (包含新增的基础属性) ---
+            const gender = getRandomItem(genders);
+            
+            // 年龄逻辑：大部分是18-60岁，小概率出现极端值
+            let age;
+            const ageRoll = Math.random();
+            if (ageRoll < 0.05) age = getRandomInt(100, 999); // 5% 概率超长寿命
+            else if (ageRoll < 0.1) age = getRandomInt(1, 17); // 10% 概率未成年
+            else age = getRandomInt(18, 60); // 正常范围
+
+            // 身高逻辑：根据性别稍微区分，但保持随机趣味性
+            let height;
+            if (gender === "男") height = getRandomInt(165, 195);
+            else if (gender === "女") height = getRandomInt(150, 180);
+            else height = getRandomInt(140, 210); // 其他性别范围更广
+            
+            // 体重逻辑：简单模拟 BMI 范围
+            let weight = getRandomInt(45, 95);
+
+            const job = getRandomItem(jobs);
+            const trait = getRandomItem(traits);
+            const background = getRandomItem(backgrounds);
+            const ability = getRandomItem(specialAbilities);
+            const quirk = getRandomItem(quirks);
+            
+            const level = getRandomInt(1, 99);
+            const luck = getRandomInt(1, 100);
+            const waitTime = (Math.random() * 11451.4).toFixed(2); 
+
+            output += `【姓名】: ${finalName}\n`;
+            output += `【性别】: ${gender}\n`;
+            output += `【年龄】: ${age} 岁\n`;
+            output += `【身高】: ${height} cm\n`;
+            output += `【体重】: ${weight} kg\n`;
+            output += `【职业】: ${job}\n`;
+            output += `【性格】: ${trait}\n`;
+            output += `【身世】: ${background}\n`;
+            output += `【能力】: ${ability}\n`;
+            output += `【怪癖】: ${quirk}\n`;
+            output += `【等级】: Lv.${level}\n`;
+            output += `【幸运值】: ${luck}/100\n`;
+            output += `【系统提示】: 正在加载该人设数据，预计需要 ${waitTime} 秒... (骗你的，已经好了!)\n`;
+            output += `--------------------------------\n\n`;
+        }
+
+        return output;
+    }
+
+    // ==========================================
+    // 3. 界面交互逻辑
+    // ==========================================
+
+    async function startGeneration() {
+        const nameInput = document.getElementById('userName').value;
+        const countInput = parseInt(document.getElementById('seedCount').value) || 1;
+        const btn = document.getElementById('generateBtn');
+        const resultArea = document.getElementById('result-area');
+        const loading = document.getElementById('loading');
+
+        // 重置
+        resultArea.style.display = 'none';
+        resultArea.innerHTML = '';
+        btn.disabled = true;
+        btn.innerText = "生成中...";
+        loading.style.display = 'block';
+
+        // 模拟延迟
+        await new Promise(r => setTimeout(r, 600));
+
+        let output = "";
+        for (let i = 0; i < countInput; i++) {
+            output += generateCharacter(nameInput);
+        }
+
+        // 显示结果
+        loading.style.display = 'none';
+        resultArea.innerHTML = output; 
+        resultArea.style.display = 'block';
+        btn.disabled = false;
+        btn.innerText = "开始生成";
+        
+        resultArea.scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+
+</body>
+</html>

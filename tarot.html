@@ -1,0 +1,2768 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>星雾塔罗 · 拖拽抽牌与专业解析</title>
+  <style>
+    :root{
+      --bg0:#05040a;
+      --bg1:#0b0720;
+      --card:#0f0b22;
+      --card2:#140f2e;
+      --ink:#e9e4ff;
+      --muted:#b8b1e6;
+      --line:rgba(255,255,255,.10);
+      --glow: rgba(182,140,255,.45);
+      --glow2: rgba(120,220,255,.35);
+      --accent:#b58cff;
+      --accent2:#6de3ff;
+      --good:#6af7c4;
+      --warn:#ffd07a;
+      --bad:#ff7aa8;
+      --shadow: 0 18px 60px rgba(0,0,0,.55);
+      --radius: 18px;
+    }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 700px at 20% 10%, rgba(181,140,255,.22), transparent 55%),
+        radial-gradient(900px 540px at 85% 30%, rgba(109,227,255,.14), transparent 58%),
+        radial-gradient(650px 420px at 50% 92%, rgba(255,122,168,.10), transparent 56%),
+        linear-gradient(180deg, var(--bg0), var(--bg1));
+      overflow-x:hidden;
+    }
+
+    /* 星空层 */
+    .stars{
+      position:fixed; inset:0;
+      pointer-events:none;
+      z-index:0;
+      background:
+        radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,.75), transparent 60%),
+        radial-gradient(1px 1px at 25% 65%, rgba(255,255,255,.55), transparent 60%),
+        radial-gradient(1px 1px at 40% 35%, rgba(255,255,255,.50), transparent 60%),
+        radial-gradient(1px 1px at 55% 80%, rgba(255,255,255,.62), transparent 60%),
+        radial-gradient(1px 1px at 70% 25%, rgba(255,255,255,.45), transparent 60%),
+        radial-gradient(1px 1px at 85% 60%, rgba(255,255,255,.58), transparent 60%),
+        radial-gradient(1px 1px at 92% 18%, rgba(255,255,255,.40), transparent 60%);
+      filter: blur(.2px);
+      opacity:.9;
+      animation: drift 18s ease-in-out infinite;
+    }
+    @keyframes drift{
+      0%{ transform: translate3d(0,0,0) }
+      50%{ transform: translate3d(-10px, 12px, 0) }
+      100%{ transform: translate3d(0,0,0) }
+    }
+
+    .wrap{
+      width:min(1120px, 94vw);
+      margin: 28px auto 80px;
+      position:relative;
+      z-index:1;
+    }
+
+    /* Two views: draw (view1) + reading (view2) */
+    .view{
+      position:relative;
+    }
+    #view2{
+      display:none;
+    }
+    #view3{
+      display:none;
+      min-height: 720px;
+    }
+    .view1 .grid{
+      /* In view1, cards are arranged below question panel */
+      grid-template-columns: 1fr;
+      position:relative;
+      z-index:2;
+    }
+    #view1{
+      position:relative;
+      overflow:hidden;
+      isolation:isolate;
+    }
+    #view1TarotBg{
+      position:absolute;
+      inset:0;
+      z-index:0;
+      pointer-events:none;
+      opacity:.36;
+      overflow:hidden;
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.95) 18%, rgba(0,0,0,.95) 82%, transparent 100%);
+    }
+    .bgTrack{
+      position:absolute;
+      left:-10%;
+      right:-10%;
+      display:flex;
+      gap:16px;
+      width:max-content;
+      will-change: transform;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    .bgTrack.t1{ top:18%; animation-name: bgMoveL; animation-duration: 64s; }
+    .bgTrack.t2{ top:52%; animation-name: bgMoveR; animation-duration: 72s; }
+    @keyframes bgMoveL{
+      from{ transform: translateX(0); }
+      to{ transform: translateX(-34%); }
+    }
+    @keyframes bgMoveR{
+      from{ transform: translateX(-34%); }
+      to{ transform: translateX(0); }
+    }
+    .bgTarot{
+      width:88px;
+      height:132px;
+      border-radius:12px;
+      position:relative;
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow: 0 6px 20px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.10);
+      overflow:hidden;
+      filter: saturate(.88);
+    }
+    .bgTarot .rim{
+      position:absolute;
+      inset:6px;
+      border-radius:9px;
+      border:1px solid rgba(255,255,255,.25);
+    }
+    .bgTarot .sig{
+      position:absolute;
+      left:50%;
+      top:50%;
+      transform:translate(-50%,-50%);
+      font-size:30px;
+      color: rgba(255,255,255,.88);
+      text-shadow: 0 0 12px rgba(255,255,255,.22);
+    }
+    .bgTarot .mot{
+      position:absolute;
+      left:0;
+      right:0;
+      text-align:center;
+      font-size:14px;
+      color: rgba(255,255,255,.78);
+    }
+    .bgTarot .mot.t{ top:24px; }
+    .bgTarot .mot.b{ bottom:20px; }
+
+    /* view1只保留提问与流程：隐藏牌桌区域 */
+    #view1 .panel.table{
+      display:none;
+    }
+
+    /* Question-character falling background (view2) */
+    #charFallBg{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      overflow:hidden;
+      z-index:2;
+    }
+    .charPiece{
+      position:absolute;
+      top:0;
+      left:0;
+      font-weight: 900;
+      letter-spacing:.05em;
+      opacity: var(--op, .75);
+      color: var(--c);
+      font-size: var(--fs);
+      filter: blur(var(--bl, .25px));
+      transform: translate3d(0, 0, 0);
+      animation: none;
+      text-shadow: 0 0 28px rgba(181,140,255,.30);
+      user-select:none;
+      white-space:nowrap;
+      mix-blend-mode: screen;
+    }
+    @keyframes charFall{
+      to{
+        transform: translate3d(0, 135vh, 0);
+        opacity:0;
+      }
+    }
+
+    /* Reading content should stay above the background */
+    #readingStage{
+      position:relative;
+      z-index:5;
+    }
+    .readingBoxAnimate{
+      animation: parseIn .55s ease both;
+    }
+    @keyframes parseIn{
+      from{ opacity:0; transform: translateY(10px); }
+      to{ opacity:1; transform: translateY(0); }
+    }
+
+    header{
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:16px;
+      margin-bottom:20px;
+    }
+    .title{
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+    .title h1{
+      margin:0;
+      font-size: clamp(22px, 3.3vw, 36px);
+      letter-spacing:.08em;
+      font-weight:800;
+      text-shadow: 0 0 18px rgba(181,140,255,.25);
+    }
+    .title p{
+      margin:0;
+      color:var(--muted);
+      font-size: 13px;
+      line-height:1.5;
+      max-width:60ch;
+      text-align:center;
+      margin-inline:auto;
+    }
+
+    .badge{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 14px;
+      border-radius:999px;
+      border:1px solid var(--line);
+      background: rgba(255,255,255,.03);
+      box-shadow: 0 0 0 1px rgba(0,0,0,.25) inset;
+      color: rgba(255,255,255,.9);
+      font-size: 12px;
+      white-space:nowrap;
+    }
+    .badge .dot{
+      width:10px; height:10px;
+      border-radius:50%;
+      background: radial-gradient(circle at 30% 30%, #fff, var(--accent));
+      box-shadow: 0 0 18px rgba(181,140,255,.55);
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:18px;
+      align-items:start;
+    }
+    @media (max-width: 980px){
+      .grid{ grid-template-columns: 1fr; }
+    }
+
+    .panel{
+      border:1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,.03);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+      position:relative;
+    }
+
+    .panel:before{
+      content:"";
+      position:absolute; inset:-2px;
+      background:
+        radial-gradient(700px 240px at 20% 0%, rgba(181,140,255,.14), transparent 60%),
+        radial-gradient(520px 240px at 90% 10%, rgba(109,227,255,.12), transparent 58%);
+      pointer-events:none;
+      opacity:.8;
+    }
+
+    .panel-inner{
+      position:relative;
+      padding:18px;
+    }
+
+    .form-row{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      margin-top:10px;
+    }
+
+    label{
+      display:block;
+      font-size:12px;
+      color:rgba(255,255,255,.72);
+      margin: 12px 0 8px;
+    }
+
+    textarea, input[type="text"]{
+      width:100%;
+      padding:12px 12px;
+      border-radius: 12px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      color: var(--ink);
+      outline:none;
+      transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    textarea:focus, input[type="text"]:focus{
+      border-color: rgba(181,140,255,.55);
+      box-shadow: 0 0 0 4px rgba(181,140,255,.14);
+    }
+    textarea{ min-height:88px; resize: vertical; }
+
+    .seg{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .seg button{
+      cursor:pointer;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      color: rgba(255,255,255,.88);
+      background: rgba(255,255,255,.03);
+      padding:10px 14px;
+      font-weight:700;
+      font-size:13px;
+      transition: transform .15s ease, background .2s ease, border-color .2s ease;
+      user-select:none;
+    }
+    .seg button:hover{
+      transform: translateY(-1px);
+      border-color: rgba(181,140,255,.40);
+      background: rgba(181,140,255,.08);
+    }
+    .seg button[aria-pressed="true"]{
+      border-color: rgba(181,140,255,.65);
+      background: linear-gradient(180deg, rgba(181,140,255,.26), rgba(181,140,255,.08));
+      box-shadow: 0 0 0 3px rgba(181,140,255,.10);
+    }
+
+    .actions{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      margin-top:14px;
+    }
+    .btn{
+      cursor:pointer;
+      padding: 11px 14px;
+      border-radius: 14px;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.03);
+      color: rgba(255,255,255,.92);
+      font-weight:800;
+      font-size: 13px;
+      transition: transform .15s ease, background .2s ease, border-color .2s ease, opacity .2s ease;
+      user-select:none;
+      display:inline-flex;
+      align-items:center;
+      gap:10px;
+    }
+    .btn:hover{
+      transform: translateY(-1px);
+      background: rgba(255,255,255,.06);
+      border-color: rgba(109,227,255,.35);
+    }
+    .btn:disabled{
+      cursor:not-allowed;
+      opacity:.55;
+      transform:none;
+    }
+    .btn.primary{
+      border-color: rgba(181,140,255,.62);
+      background: linear-gradient(180deg, rgba(181,140,255,.24), rgba(181,140,255,.07));
+    }
+    .btn.primary:hover{
+      border-color: rgba(181,140,255,.85);
+      background: linear-gradient(180deg, rgba(181,140,255,.30), rgba(181,140,255,.10));
+    }
+
+    .hint{
+      margin-top: 10px;
+      color: rgba(255,255,255,.68);
+      font-size: 12px;
+      line-height:1.6;
+    }
+
+    /* 牌桌区域 */
+    .table{
+      min-height: 540px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+
+    .table-top{
+      display:flex;
+      justify-content:space-between;
+      gap:14px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .progress{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      color: rgba(255,255,255,.85);
+      font-size: 12px;
+    }
+    .steps{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .pill{
+      width:10px; height:10px;
+      border-radius:50%;
+      border:1px solid rgba(255,255,255,.20);
+      background: rgba(255,255,255,.03);
+    }
+    .pill.on{
+      background: radial-gradient(circle at 30% 30%, #fff, var(--accent));
+      border-color: rgba(181,140,255,.6);
+      box-shadow: 0 0 16px rgba(181,140,255,.45);
+    }
+
+    .table-area{
+      flex:1;
+      display:grid;
+      grid-template-columns: 1fr;
+      align-content:stretch;
+      gap:12px;
+    }
+
+    .draw-stage{
+      position:relative;
+      border-radius: var(--radius);
+      border:1px solid rgba(255,255,255,.10);
+      background:
+        radial-gradient(900px 240px at 50% 0%, rgba(181,140,255,.10), transparent 60%),
+        radial-gradient(540px 200px at 0% 80%, rgba(109,227,255,.06), transparent 62%),
+        rgba(0,0,0,.14);
+      overflow:hidden;
+      min-height: 330px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 18px;
+    }
+
+    /* 牌堆 */
+    .deck{
+      width: 180px;
+      height: 240px;
+      position:relative;
+      transform-style:preserve-3d;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    .deck .back{
+      position:absolute; inset:0;
+      border-radius: 16px;
+      background:
+        radial-gradient(120px 120px at 30% 25%, rgba(255,255,255,.10), transparent 60%),
+        linear-gradient(180deg, rgba(181,140,255,.24), rgba(181,140,255,.06)),
+        linear-gradient(180deg, rgba(0,0,0,.0), rgba(0,0,0,.30));
+      border:1px solid rgba(255,255,255,.14);
+      box-shadow: 0 10px 40px rgba(0,0,0,.45);
+      transform: perspective(800px) rotateY(-10deg);
+    }
+    .deck .back:before{
+      content:"";
+      position:absolute; inset:10px;
+      border-radius: 12px;
+      border:1px dashed rgba(255,255,255,.18);
+      opacity:.75;
+    }
+    .deck .sigil{
+      position:absolute;
+      width:92px; height:92px;
+      border-radius:50%;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(255,255,255,.65), rgba(255,255,255,.0) 50%),
+        radial-gradient(circle at 50% 50%, rgba(181,140,255,.55), rgba(181,140,255,.0) 62%);
+      filter: blur(.2px);
+      box-shadow: 0 0 35px rgba(181,140,255,.30);
+      opacity:.95;
+      transform: translateZ(32px);
+    }
+    .deck .sigil:before, .deck .sigil:after{
+      content:"";
+      position:absolute; inset:-4px;
+      border-radius:50%;
+      border:1px solid rgba(255,255,255,.18);
+    }
+    .deck .sigil:after{
+      inset:14px;
+      border:1px dashed rgba(255,255,255,.22);
+      opacity:.9;
+    }
+
+    .deck .label{
+      position:absolute; bottom:16px;
+      font-size: 12px;
+      letter-spacing:.16em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.80);
+      text-shadow: 0 0 12px rgba(181,140,255,.35);
+      transform: translateZ(40px);
+    }
+
+    .deck-wobble{
+      animation: deckWobble 3.6s ease-in-out infinite;
+    }
+    @keyframes deckWobble{
+      0%,100%{ transform: translate3d(0,0,0) rotate(-.6deg); }
+      50%{ transform: translate3d(0,-6px,0) rotate(.6deg); }
+    }
+
+    .drag-handle{
+      position:absolute;
+      width: 98px; height: 98px;
+      border-radius: 26px;
+      background: rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.14);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      cursor: grab;
+      user-select:none;
+      touch-action:none;
+      transition: transform .2s ease, border-color .2s ease, background .2s ease, opacity .2s ease;
+      box-shadow: 0 0 0 1px rgba(0,0,0,.25) inset;
+      overflow:hidden;
+    }
+    .drag-handle:before{
+      content:"";
+      position:absolute; inset:-20px;
+      background:
+        radial-gradient(80px 80px at 30% 20%, rgba(109,227,255,.18), transparent 60%),
+        radial-gradient(60px 60px at 70% 65%, rgba(181,140,255,.20), transparent 62%);
+      opacity:.95;
+      animation: shimmer 2.8s ease-in-out infinite;
+    }
+    @keyframes shimmer{
+      0%,100%{ transform: translate3d(0,0,0) rotate(0deg); }
+      50%{ transform: translate3d(-10px,10px,0) rotate(12deg); }
+    }
+    .drag-handle .glyph{
+      position:relative;
+      width: 42px; height: 42px;
+      border-radius: 14px;
+      border:1px solid rgba(255,255,255,.22);
+      background: rgba(0,0,0,.18);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:900;
+      letter-spacing:.12em;
+      text-shadow: 0 0 14px rgba(181,140,255,.35);
+    }
+    .drag-handle strong{ font-size: 14px; }
+
+    .drag-handle.off{
+      opacity:.65;
+      cursor:not-allowed;
+      filter: grayscale(.2);
+    }
+
+    /* 拖拽拖尾丝带 */
+    .ribbon{
+      position:absolute;
+      width: 1px; height: 1px;
+      pointer-events:none;
+      z-index:5;
+    }
+
+    .drop-zone{
+      position:absolute;
+      width: min(360px, 62vw);
+      height: 140px;
+      border-radius: 22px;
+      border: 1px solid rgba(255,255,255,.14);
+      background:
+        radial-gradient(520px 130px at 50% 30%, rgba(181,140,255,.10), transparent 65%),
+        rgba(0,0,0,.10);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease;
+      box-shadow: 0 0 0 1px rgba(0,0,0,.25) inset;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%);
+    }
+    .drop-zone .tag{
+      font-size: 12px;
+      color: rgba(255,255,255,.75);
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+    .drop-zone .big{
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing:.04em;
+    }
+    .drop-zone .pulse{
+      width: 10px; height: 10px;
+      border-radius:50%;
+      background: radial-gradient(circle at 30% 30%, #fff, rgba(109,227,255,.9));
+      box-shadow: 0 0 18px rgba(109,227,255,.45);
+      animation: pulse 1.4s ease-in-out infinite;
+      opacity:.9;
+    }
+    @keyframes pulse{
+      0%,100%{ transform: scale(1); opacity:.85; }
+      50%{ transform: scale(1.22); opacity:1; }
+    }
+
+    .drop-zone.on{
+      transform: translateX(-50%) translateY(-2px);
+      border-color: rgba(109,227,255,.45);
+      background:
+        radial-gradient(520px 130px at 50% 30%, rgba(109,227,255,.16), transparent 65%),
+        rgba(0,0,0,.10);
+      box-shadow:
+        0 0 0 1px rgba(0,0,0,.25) inset,
+        0 0 44px rgba(109,227,255,.18);
+    }
+
+    /* 三张牌排布 */
+    .spread{
+      display:flex;
+      gap:16px;
+      justify-content:center;
+      align-items:stretch;
+      flex-wrap:wrap;
+      padding: 6px 4px;
+    }
+    .slot{
+      width: 170px;
+      position:relative;
+      min-height: 260px;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:flex-start;
+      gap:10px;
+      padding-top:10px;
+    }
+    .pos{
+      font-size:12px;
+      color: rgba(255,255,255,.70);
+      letter-spacing:.12em;
+      text-transform:uppercase;
+    }
+
+    /* 卡片 */
+    .card{
+      width: 170px;
+      height: 240px;
+      border-radius: 16px;
+      position:relative;
+      transform-style:preserve-3d;
+      box-shadow: 0 18px 54px rgba(0,0,0,.55);
+      border: 1px solid rgba(255,255,255,.14);
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.18));
+    }
+    .card .front, .card .backFace{
+      position:absolute; inset:0;
+      border-radius: 16px;
+      backface-visibility:hidden;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:flex-start;
+      overflow:hidden;
+    }
+
+    .card .backFace{
+      background:
+        radial-gradient(120px 120px at 30% 25%, rgba(255,255,255,.10), transparent 60%),
+        linear-gradient(180deg, rgba(181,140,255,.24), rgba(181,140,255,.06)),
+        radial-gradient(240px 160px at 65% 65%, rgba(109,227,255,.10), transparent 55%),
+        rgba(0,0,0,.18);
+      transform: rotateY(0deg);
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .backFace .mandala{
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      margin-top: 28px;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(255,255,255,.65), rgba(255,255,255,0) 45%),
+        radial-gradient(circle at 60% 70%, rgba(109,227,255,.25), rgba(109,227,255,0) 60%),
+        radial-gradient(circle at 45% 45%, rgba(181,140,255,.40), rgba(181,140,255,0) 68%);
+      box-shadow: 0 0 42px rgba(181,140,255,.35);
+      border:1px dashed rgba(255,255,255,.20);
+      position:relative;
+    }
+    .backFace .mandala:before{
+      content:"";
+      position:absolute; inset:12px;
+      border-radius:50%;
+      border:1px solid rgba(255,255,255,.16);
+      opacity:.9;
+    }
+    .backFace .backText{
+      margin-top:auto;
+      padding: 14px;
+      width:100%;
+      text-align:center;
+      font-size: 12px;
+      letter-spacing:.18em;
+      color: rgba(255,255,255,.72);
+      border-top:1px solid rgba(255,255,255,.10);
+    }
+
+    .card .front{
+      transform: rotateY(180deg);
+      background:
+        radial-gradient(240px 180px at 50% 20%, rgba(255,255,255,.10), transparent 62%),
+        linear-gradient(180deg, rgba(181,140,255,.26), rgba(0,0,0,.22)),
+        radial-gradient(300px 220px at 80% 70%, rgba(109,227,255,.12), transparent 60%);
+      padding: 18px 14px;
+      gap:8px;
+      justify-content:flex-start;
+    }
+
+    .card .crest{
+      width: 100%;
+      display:flex;
+      justify-content:space-between;
+      align-items:flex-start;
+      gap:10px;
+    }
+    .card .num{
+      font-size: 12px;
+      color: rgba(255,255,255,.75);
+      letter-spacing:.18em;
+      text-transform:uppercase;
+      font-weight:900;
+    }
+    .card .ori{
+      font-size: 12px;
+      color: rgba(255,255,255,.85);
+      font-weight:900;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border:1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.18);
+    }
+    .ori.reversed{
+      border-color: rgba(255,122,168,.35);
+      box-shadow: 0 0 34px rgba(255,122,168,.12);
+    }
+
+    .card .name{
+      margin-top: 8px;
+      font-size: 18px;
+      font-weight: 1000;
+      letter-spacing:.02em;
+      line-height:1.25;
+      text-align:center;
+    }
+
+    .card .art{
+      width:100%;
+      height: 118px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.12);
+      background:
+        radial-gradient(80px 80px at 28% 35%, rgba(255,255,255,.12), transparent 60%),
+        radial-gradient(120px 90px at 70% 70%, rgba(109,227,255,.14), transparent 62%),
+        linear-gradient(180deg, rgba(0,0,0,.0), rgba(0,0,0,.24));
+      position:relative;
+      overflow:hidden;
+    }
+
+    /* 伪“符号图腾” */
+    .card .art:before{
+      content:"";
+      position:absolute; inset:-40px;
+      background:
+        conic-gradient(from 0deg, rgba(181,140,255,.0), rgba(181,140,255,.30), rgba(109,227,255,.22), rgba(255,122,168,.15), rgba(181,140,255,.0));
+      opacity:.6;
+      transform: rotate(12deg);
+      animation: spinSlow 10s linear infinite;
+      filter: blur(0.2px);
+    }
+    .card .art:after{
+      content:"";
+      position:absolute; inset:10px;
+      border-radius: 12px;
+      border: 1px dashed rgba(255,255,255,.20);
+      opacity:.8;
+    }
+    @keyframes spinSlow{
+      to{ transform: rotate(372deg); }
+    }
+
+    .card .keywords{
+      margin-top:auto;
+      width:100%;
+      padding-top: 6px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      justify-content:center;
+    }
+    .k{
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.12);
+      color: rgba(255,255,255,.78);
+      max-width: 90%;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    .card.revealed{
+      animation: popIn .40s ease both;
+    }
+    .card.revealed .front{
+      transform: rotateY(0deg);
+    }
+    .card.revealed .backFace{
+      transform: rotateY(-180deg);
+      opacity: 0;
+    }
+    @keyframes popIn{
+      from{ transform: translateY(10px) rotateZ(-2deg) scale(.98); }
+      to{ transform: translateY(0) rotateZ(0deg) scale(1); }
+    }
+
+    .card.isFlipping .front{
+      animation: flipFront .72s ease forwards;
+    }
+    .card.isFlipping .backFace{
+      animation: flipBack .72s ease forwards;
+    }
+    @keyframes flipFront{
+      0%{ transform: rotateY(180deg); }
+      100%{ transform: rotateY(0deg); }
+    }
+    @keyframes flipBack{
+      0%{ transform: rotateY(0deg); }
+      100%{ transform: rotateY(-180deg); }
+    }
+
+    .reading{
+      padding: 0 6px 6px;
+    }
+    .reading h2{
+      margin: 6px 0 10px;
+      font-size: 16px;
+      letter-spacing:.10em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.85);
+    }
+    .reading .empty{
+      color: rgba(255,255,255,.70);
+      font-size: 13px;
+      line-height:1.7;
+      padding: 12px;
+      border-radius: 14px;
+      border:1px dashed rgba(255,255,255,.16);
+      background: rgba(0,0,0,.08);
+    }
+
+    .reading .card-block{
+      border-radius: 14px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.10);
+      margin-top: 12px;
+      padding: 12px;
+    }
+    .reading .card-block .top{
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:flex-start;
+      flex-wrap:wrap;
+    }
+    .reading .cardVisual{
+      display:flex;
+      align-items:flex-start;
+      gap:8px;
+      margin-left:auto;
+    }
+    .reading .cardFaceMini{
+      width:74px;
+      height:114px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.24);
+      box-shadow:
+        0 8px 20px rgba(0,0,0,.35),
+        inset 0 0 0 1px rgba(255,255,255,.12);
+      position:relative;
+      overflow:hidden;
+      transform-origin:center;
+      transition: transform .3s ease;
+    }
+    .reading .cardFaceMini.reversed{
+      transform: rotate(180deg);
+    }
+    .reading .cardFaceMini .rim{
+      position:absolute;
+      inset:6px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,.30);
+      pointer-events:none;
+    }
+    .reading .cardFaceMini .num{
+      position:absolute;
+      top:8px;
+      left:9px;
+      font-size:10px;
+      letter-spacing:.08em;
+      font-weight:900;
+      color: rgba(255,255,255,.88);
+      text-shadow: 0 1px 1px rgba(0,0,0,.45);
+    }
+    .reading .cardFaceMini .sigil{
+      position:absolute;
+      left:50%;
+      top:50%;
+      transform: translate(-50%, -50%);
+      font-size:28px;
+      font-weight:900;
+      color: rgba(255,255,255,.93);
+      text-shadow: 0 0 14px rgba(255,255,255,.22);
+      user-select:none;
+    }
+    .reading .cardFaceMini .motifTop,
+    .reading .cardFaceMini .motifBottom{
+      position:absolute;
+      left:8px;
+      right:8px;
+      text-align:center;
+      font-size:12px;
+      letter-spacing:.06em;
+      color: rgba(255,255,255,.82);
+      text-shadow: 0 1px 1px rgba(0,0,0,.45);
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .reading .cardFaceMini .motifTop{ top:24px; }
+    .reading .cardFaceMini .motifBottom{ bottom:22px; }
+    .reading .cardFaceMini .glow{
+      position:absolute;
+      inset:auto 14px 30px 14px;
+      height:40px;
+      border-radius:50%;
+      filter: blur(10px);
+      opacity:.45;
+      pointer-events:none;
+    }
+    .reading .cardFaceMini .name{
+      position:absolute;
+      left:8px;
+      right:8px;
+      bottom:8px;
+      text-align:center;
+      font-size:9px;
+      letter-spacing:.06em;
+      color: rgba(255,255,255,.70);
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      text-shadow: 0 1px 1px rgba(0,0,0,.45);
+    }
+    .reading .card-block .top .left{
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    .reading .card-block .posName{
+      font-size:12px;
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.72);
+      font-weight:900;
+    }
+    .reading .card-block .cardName{
+      font-size: 16px;
+      font-weight: 1000;
+      letter-spacing:.02em;
+    }
+    .reading .card-block .dir{
+      font-weight:900;
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      border:1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.03);
+      color: rgba(255,255,255,.86);
+      white-space:nowrap;
+    }
+    .reading .card-block .dir.reversed{
+      border-color: rgba(255,122,168,.35);
+      box-shadow: 0 0 26px rgba(255,122,168,.10);
+    }
+
+    .reading .card-block p{
+      margin: 10px 0 0;
+      color: rgba(255,255,255,.78);
+      line-height:1.75;
+      font-size: 13px;
+    }
+
+    .reading .summary{
+      border-radius: 14px;
+      border:1px solid rgba(181,140,255,.25);
+      background: linear-gradient(180deg, rgba(181,140,255,.10), rgba(0,0,0,.08));
+      padding: 12px;
+      margin-top: 12px;
+    }
+    .reading .summary .headline{
+      font-weight:1000;
+      letter-spacing:.06em;
+      color: rgba(255,255,255,.92);
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    .reading .summary .text{
+      color: rgba(255,255,255,.78);
+      line-height:1.75;
+      font-size: 13px;
+    }
+
+    .footer-note{
+      margin-top: 14px;
+      color: rgba(255,255,255,.60);
+      font-size: 12px;
+      line-height:1.65;
+    }
+
+    /* Ribbon canvas layer */
+    #ribbonCanvas{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      z-index:6;
+      opacity:.95;
+    }
+
+    /* Global mouse trail layer (all views) */
+    #trailCanvas{
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      z-index:4;
+      opacity:.95;
+    }
+
+    /* view2 selection scene */
+    #selectScene{
+      position:relative;
+      min-height: calc(100vh - 170px);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius: var(--radius);
+      background:
+        radial-gradient(900px 260px at 50% 0%, rgba(181,140,255,.16), transparent 60%),
+        radial-gradient(540px 200px at 0% 80%, rgba(109,227,255,.10), transparent 62%),
+        rgba(0,0,0,.12);
+      overflow:hidden;
+    }
+    #selectTopBar{
+      position:absolute;
+      top:12px;
+      right:12px;
+      left:12px;
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:flex-start;
+      pointer-events:none;
+      z-index:3;
+    }
+    #selectTopBar .badge,
+    #selectTopBar .btn{
+      pointer-events:auto;
+    }
+
+    #pickedPreview{
+      margin-top: 10px;
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .pickedChip{
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.12);
+      color: rgba(255,255,255,.88);
+      font-size:12px;
+      letter-spacing:.02em;
+    }
+
+    /* falling tarot backs */
+    #fallingDeck{
+      position:absolute;
+      inset:0;
+      overflow:hidden;
+      z-index:1;
+    }
+    .fallCard{
+      position:absolute;
+      width: 170px;
+      height: 240px;
+      pointer-events:auto;
+      cursor:pointer;
+      transform-origin:center;
+      animation: fallFlow var(--dur)ms cubic-bezier(.18,.88,.22,1) forwards;
+      filter: saturate(1.05);
+      will-change: transform, opacity;
+    }
+    .fallCard .backFace{
+      border-radius: 16px;
+    }
+    @keyframes fallFlow{
+      0%{
+        transform: translate3d(0, var(--startY), 0) rotate(0deg) scale(var(--s));
+        opacity:.98;
+      }
+      100%{
+        transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--rot)) scale(var(--s));
+        opacity:.25;
+      }
+    }
+    .fallCard:hover{
+      filter: saturate(1.15) brightness(1.05);
+    }
+
+    /* Deck shuffle */
+    .shuffle{
+      animation: shuffle 900ms ease both;
+    }
+    @keyframes shuffle{
+      0%{ transform: translate3d(0,0,0) rotate(0deg) scale(1); }
+      25%{ transform: translate3d(-12px, -6px,0) rotate(-10deg) scale(.98); }
+      55%{ transform: translate3d(10px, 10px,0) rotate(12deg) scale(1.01); }
+      100%{ transform: translate3d(0,0,0) rotate(0deg) scale(1); }
+    }
+
+    /* 小屏兼容：桌面信息换行 */
+    .desktopOnly{ display:inline; }
+    @media (max-width: 520px){
+      .desktopOnly{ display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stars"></div>
+  <canvas id="trailCanvas" aria-hidden="true"></canvas>
+
+  <div class="wrap">
+    <header>
+      <div class="title">
+        <h1>星雾塔罗</h1>
+        <p>星雾塔罗拖拽抽牌，揭示你的当下能量。<br/>每一张牌都有「正位/逆位」提示与专业指引，<br/>让解读更贴近你问的问题。</p>
+      </div>
+      <div class="badge" title="一个离线单文件小程序，无需依赖网络资源">
+        <span class="dot"></span>
+        <span>单文件 · 离线可用</span>
+      </div>
+    </header>
+
+    <div id="view1" class="view view1">
+      <div id="view1TarotBg" aria-hidden="true"></div>
+      <div class="grid">
+      <section class="panel" aria-label="提问与抽牌设置">
+        <div class="panel-inner">
+          <label for="question">1) 先把你的问题说清楚（越具体越好）</label>
+          <textarea id="question" placeholder="例如：我和TA接下来一段时间的发展会如何？我应该如何做选择？"></textarea>
+
+          <label>2) 选择牌阵流程</label>
+          <div class="seg" role="group" aria-label="选择牌阵">
+            <button type="button" id="modeOne" aria-pressed="true">一张牌 · 当前指引</button>
+            <button type="button" id="modeThree" aria-pressed="false">三张牌 · 过去 / 现在 / 未来</button>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn primary" id="btnStart">
+              <span>开始守望</span>
+            </button>
+            <button type="button" class="btn" id="btnReset" title="清空本轮抽牌并重新准备">重新开始</button>
+          </div>
+
+          <div class="hint" id="hint">
+            点击「开始守望」后，牌阵将自动依次翻开；当牌阵完成，会进入「星雾解析」并生成专业指引。
+          </div>
+
+          <div class="footer-note">
+            说明：本页面为娱乐与自我反思工具。请以你的直觉与现实选择为最终依据。
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel table" aria-label="牌桌与解析结果">
+        <div class="panel-inner">
+          <div class="table-top">
+            <div class="progress">
+              <span>牌阵进度</span>
+              <div class="steps" id="steps">
+                <!-- pills injected -->
+              </div>
+              <span id="progressText" class="desktopOnly" style="color:rgba(255,255,255,.72)">准备中</span>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn" id="btnAuto" disabled title="无需拖拽，自动抽完本轮（演示用）">
+                <span>自动抽完</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-area">
+            <div class="draw-stage" id="stage">
+              <canvas id="ribbonCanvas"></canvas>
+
+              <div class="deck deck-wobble" id="deck" aria-hidden="true">
+                <div class="back"></div>
+                <div class="sigil"></div>
+                <div class="label">TAROT</div>
+              </div>
+
+              <div class="ribbon" aria-hidden="true" id="ribbonRoot"></div>
+
+              <div class="drag-handle" id="dragHandle" role="button" aria-label="拖拽抽牌符印" tabindex="0">
+                <div class="glyph"><strong>✦</strong></div>
+              </div>
+
+              <div class="drop-zone" id="dropZone" aria-label="抽取区">
+                <div class="pulse" aria-hidden="true"></div>
+                <div class="tag">DRAG TO DRAW</div>
+                <div class="big" id="dropZoneText">释放抽牌</div>
+              </div>
+            </div>
+
+            <div class="spread" id="spread" aria-label="抽到的牌">
+              <!-- slots injected -->
+            </div>
+          </div>
+        </div>
+      </aside>
+      </div>
+    </div>
+
+    <div id="view2" class="view view2" aria-label="选牌界面">
+      <div id="selectScene" aria-label="整屏选牌区">
+        <div id="selectTopBar">
+          <div class="progress">
+            <span>选牌进度</span>
+            <div class="steps" id="steps2">
+              <!-- pills injected -->
+            </div>
+            <span id="selectProgressText" class="desktopOnly" style="color:rgba(255,255,255,.72)">等待开始</span>
+          </div>
+          <button type="button" class="btn" id="btnAutoSelect" title="自动选取完成本轮（建议与直觉同时使用）">
+            <span>自动选取</span>
+          </button>
+        </div>
+
+        <div id="fallingDeck" aria-label="落下牌背（点击任意牌选取）"></div>
+
+        <div style="position:absolute; left:16px; bottom:14px; right:16px; z-index:3;">
+          <div class="hint" id="selectHint" style="margin-top:0;">
+            点击落下的塔罗牌背，完成选择。每次选择会放进对应位置：过去 / 现在 / 未来。
+          </div>
+          <div id="pickedPreview" aria-label="已选牌预览"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="view3" class="view view3" aria-label="解析界面">
+      <div id="charFallBg" aria-hidden="true"></div>
+      <div class="panel" style="margin-top: 10px;">
+        <div class="panel-inner">
+          <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap;">
+            <div class="badge" title="以你的提问为线索">
+              <span class="dot"></span>
+              <span>星雾解析 · 将落地你的选择</span>
+            </div>
+            <button type="button" class="btn" id="btnReset2">再次抽牌</button>
+          </div>
+
+          <div id="readingStage">
+            <div class="reading" id="reading">
+              <h2>专业解析</h2>
+              <div class="empty" id="readingEmpty">
+                等待解析。你的问题字符将拆开下落，成为背景的指引。
+              </div>
+            </div>
+          </div>
+
+          <div class="footer-note" style="margin-top:14px;">
+            你可以重新开始，再问一个更具体的问题，让指引更贴近现实。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // -----------------------------
+    // Tarot data (Major Arcana only)
+    // -----------------------------
+    const MAJOR = [
+      { num: 0, name: "愚者", key: ["新旅程", "信念", "轻盈"], upright: "你正在走向一次新的开始：不需要完美计划才配得上行动。愚者的能量鼓励你把「好奇」当作方向，把「允许自己试错」当作护符。", reversed: "当心急于证明自己，你可能会把风险当成刺激。逆位愚者提醒你：先确认边界、再迈步；少一点冲动，多一点观察。" },
+      { num: 1, name: "魔术师", key: ["专注", "创造", "连接"], upright: "这是把意图落地的牌：你具备把资源整合成结果的能力。把注意力集中在最关键的一步，越清晰越有效。", reversed: "可能存在分心、承诺不一致或能量被消耗。逆位魔术师建议你：梳理真实需求，减少空转，用可执行的小动作重新对齐。" },
+      { num: 2, name: "女祭司", key: ["直觉", "沉默", "洞见"], upright: "答案不在喧哗里。女祭司强调深层感受与信息的整合：先倾听，再判断。你可能会在等待中获得关键线索。", reversed: "若你过度怀疑或忽略直觉，解读会偏离。逆位女祭司提醒你：给自己一点安静的空间，别用别人的节奏替代你的判断。" },
+      { num: 3, name: "女皇", key: ["滋养", "丰盛", "自然节律"], upright: "你所关注的事有生长的条件：资源、情绪、关系都在向更稳的状态靠近。用温柔照顾自己，你会更容易吸引好运。", reversed: "可能出现过度付出、照料他人却忽略自己。逆位女皇建议你：设定界限，让爱回到“可持续”。" },
+      { num: 4, name: "皇帝", key: ["结构", "责任", "掌控"], upright: "需要秩序与承诺的牌。用清晰规则、明确角色与可衡量目标来稳住局面。越有章法，越能发挥力量。", reversed: "逆位皇帝警惕僵化或控制欲过强。若你发现自己在硬扛，那就调整策略：给弹性空间，也给沟通留余地。" },
+      { num: 5, name: "教皇", key: ["信念", "传统", "学习"], upright: "你正处在“找到方法”的阶段。借助权威或体系化学习会让进展更快。把价值观说清楚，行动就会更坚定。", reversed: "逆位教皇可能意味着教条束缚或不被理解。建议你：回到核心价值，尊重不同路径，而不是只跟随表面的“正确”。" },
+      { num: 6, name: "恋人", key: ["选择", "契合", "连结"], upright: "这是一张关于关系与选择的牌。真正的契合来自诚实表达与共同价值，而不是“凑合”。", reversed: "逆位恋人提示犹豫、错位或沟通断层。把话说开，把误会拆掉：诚实会减少代价。不要用回避延长不确定。" },
+      { num: 7, name: "战车", key: ["推进", "胜利", "自律"], upright: "你需要前进：用行动对抗迟疑。战车强调专注与方向感，你会在“坚持同一目标”中获得胜利。", reversed: "逆位战车可能表示失控感或路线飘移。建议你：重新设定里程碑，减少外界干扰，把能量拉回掌舵的位置。" },
+      { num: 8, name: "力量", key: ["勇气", "温柔的坚定", "心智成熟"], upright: "真正的力量来自内在稳定。你可以用温柔但坚定的方式穿越挑战：不是压制，而是引导。", reversed: "逆位力量提醒你：不要用极端情绪硬推结果。先稳住呼吸与节奏，再用更成熟的方式回应局面。" },
+      { num: 9, name: "隐者", key: ["自省", "等待", "答案在内"], upright: "你正在被邀请向内：暂停外界噪声，回到自我提问。隐者的时间会带来“更准确的方向感”。", reversed: "逆位隐者可能是过度孤立或逃避决策。建议你：把关键问题讲出来、求助也算一种勇气。" },
+      { num: 10, name: "命运之轮", key: ["转折", "循环", "时机"], upright: "局势正在进入变化节点。你会发现“该发生的事”被推到前台。把握时机，顺势而为。", reversed: "逆位命运之轮提示重复困境或不愿面对转变。需要打破旧循环：找出触发点，做一次真正的调整。" },
+      { num: 11, name: "正义", key: ["平衡", "真相", "因果"], upright: "这张牌强调事实与平衡。你会在清晰边界、诚实沟通与合理选择中获得回报。因果关系会显性化。", reversed: "逆位正义可能表示判断偏差或逃避责任。建议你：补齐证据、澄清规则，并承担你能承担的部分。" },
+      { num: 12, name: "倒吊人", key: ["暂停", "换角度", "释放"], upright: "倒吊人邀请你停一下，换个角度。你不必“更用力”，而是“更会看”。当你放下控制，答案会出现。", reversed: "逆位倒吊人可能意味着坚持太久导致停滞。尝试更灵活的策略：改变沟通方式，或把一部分包袱放下。" },
+      { num: 13, name: "死神", key: ["结束", "蜕变", "重生"], upright: "一段旧模式走到尽头，新的可能正在形成。与其恋恋不舍，不如完成收束，把注意力交给新篇章。", reversed: "逆位死神提示你可能在拖延告别。建议你：做一次真正的“清理与更新”，让能量回到可生长的方向。" },
+      { num: 14, name: "节制", key: ["调和", "修复", "节能"], upright: "调和来自耐心：把不同元素慢慢融合，你会得到比“硬推”更稳定的结果。节制鼓励温柔地持续。", reversed: "逆位节制可能表示失衡：过快、过度或节奏错乱。建议你：找回平衡线，减少极端，建立更可持续的节拍。" },
+      { num: 15, name: "恶魔", key: ["欲望", "诱惑", "自我觉察"], upright: "恶魔谈的是欲望与依恋：看清它想要什么，也看清代价。只有当你诚实面对需求，选择才会自由。", reversed: "逆位恶魔提示解脱与觉醒：你正在摆脱某种束缚。仍需注意“嘴上放下，心里抓紧”的惯性。" },
+      { num: 16, name: "高塔", key: ["突破", "重构", "真相显现"], upright: "高塔意味着结构被迫重置：旧的幻象可能会破碎。不要害怕真相，它会释放你原本被困住的能量。", reversed: "逆位高塔可能表示延迟的冲击或内在的不安全感。建议你：提前修复脆弱点，别等爆发才做改变。" },
+      { num: 17, name: "星星", key: ["希望", "疗愈", "指引"], upright: "星星带来恢复与希望。你正在被更温柔的力量托起。相信过程：当你滋养内心，路会更清晰。", reversed: "逆位星星提示信念动摇或自我否定。建议你：把希望从“结果”转移到“行动与恢复”，慢慢就会回到光里。" },
+      { num: 18, name: "月亮", key: ["直觉", "迷雾", "潜意识"], upright: "月亮象征不确定与潜在的真相。此刻适合用直觉观察，而非只靠表面信息。耐心等待澄清。", reversed: "逆位月亮意味着迷雾渐散：你会逐步看清关键。建议你：停止自我内耗，用证据与沟通做落地确认。" },
+      { num: 19, name: "太阳", key: ["成功", "清明", "喜悦"], upright: "太阳带来显化的好消息。你的努力会更容易被看见：让真实发生，让笑意回到日常。", reversed: "逆位太阳提示短暂挫折或自我怀疑。建议你：保持简单的节奏，稳住核心价值，等待更好的窗口。" },
+      { num: 20, name: "审判", key: ["觉醒", "选择时刻", "召唤"], upright: "审判是一种“被召回”的能量：你会对过去的某个结论重新定型。勇敢面对真相，你将迎来更新的方向。", reversed: "逆位审判可能表示逃避或错过窗口。建议你：完成迟疑，给自己一个清晰的决定与结束动作。" },
+      { num: 21, name: "世界", key: ["完成", "整合", "圆满"], upright: "世界象征完成与整合：你走过的路正在成为更完整的你。把最后一环收好，新的机会会更自然地到来。", reversed: "逆位世界提示收尾不足或未完成的循环。建议你：检查关键细节，完成收束，让新的开始真正落地。" }
+    ];
+
+    // -----------------------------
+    // Helpers
+    // -----------------------------
+    const $ = (sel, root=document) => root.querySelector(sel);
+
+    function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+    function shuffleInPlace(arr){
+      for(let i=arr.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [arr[i], arr[j]]=[arr[j], arr[i]];
+      }
+      return arr;
+    }
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    // -----------------------------
+    // UI state
+    // -----------------------------
+    let mode = "one"; // one | three
+    let deckOrder = [];
+    let drawn = []; // {card, reversed}
+    let canDraw = false;
+    let isDragging = false;
+    let dragPointer = { x:0, y:0 };
+    let lastPointer = { x:0, y:0 };
+    let animationRAF = 0;
+    let ribbonPoints = [];
+    let audioTick = null;
+    let charFallCleanupTimer = null;
+    let drawStrategy = "drag"; // drag | auto
+
+    // View2 mouse trail state
+    let trailDpr = 1;
+    let trailPoints = [];
+    let trailRaf = 0;
+    let trailLastMoveTs = 0;
+    let trailActive = false;
+
+    // view3 character physics
+    let charFallRaf = 0;
+    let charFallParticles = [];
+    let charFallStartTs = 0;
+    let charFallSpawnTimer = null;
+
+    // Selection scene state (view2)
+    let selectTotal = 1;
+    let selectRunning = false;
+    let selectSpawnTimer = null;
+    let selectAutoRunning = false;
+
+    // view2 no-overlap slot layout (fixed x columns)
+    let fallSlotXs = [];
+    let fallSlotBusy = [];
+    let fallSlotFirstSpawned = [];
+    let fallFirstSpawnTimers = [];
+    const fallCardScaleFixed = 0.62;
+
+    // view2 falling cards (JS animation, avoids CSS var edge-cases)
+    let fallCardsActive = [];
+    let fallCardsRaf = 0;
+
+    const ui = {
+      view1: $("#view1"),
+      view2: $("#view2"),
+      view3: $("#view3"),
+      modeOne: $("#modeOne"),
+      modeThree: $("#modeThree"),
+      btnStart: $("#btnStart"),
+      btnReset: $("#btnReset"),
+      btnReset2: $("#btnReset2"),
+      btnAuto: $("#btnAuto"),
+      btnAutoSelect: $("#btnAutoSelect"),
+      selectScene: $("#selectScene"),
+      fallingDeck: $("#fallingDeck"),
+      steps2: $("#steps2"),
+      selectProgressText: $("#selectProgressText"),
+      selectHint: $("#selectHint"),
+      pickedPreview: $("#pickedPreview"),
+      question: $("#question"),
+      hint: $("#hint"),
+      steps: $("#steps"),
+      progressText: $("#progressText"),
+      deck: $("#deck"),
+      dragHandle: $("#dragHandle"),
+      stage: $("#stage"),
+      dropZone: $("#dropZone"),
+      dropZoneText: $("#dropZoneText"),
+      spread: $("#spread"),
+      reading: $("#reading"),
+      readingEmpty: $("#readingEmpty"),
+      charFallBg: $("#charFallBg"),
+      view1TarotBg: $("#view1TarotBg"),
+      trailCanvas: $("#trailCanvas"),
+      canvas: $("#ribbonCanvas"),
+      deckInnerSlots: []
+    };
+
+    // -----------------------------
+    // Spread setup
+    // -----------------------------
+    function getPositions(){
+      if(mode==="one"){
+        return [{ label:"当前", posKey:"present" }];
+      }
+      return [
+        { label:"过去", posKey:"past" },
+        { label:"现在", posKey:"present" },
+        { label:"未来", posKey:"future" }
+      ];
+    }
+
+    function renderSlots(){
+      const positions = getPositions();
+      ui.spread.innerHTML = "";
+      ui.deckInnerSlots = [];
+      for(let i=0;i<positions.length;i++){
+        const s = document.createElement("div");
+        s.className = "slot";
+        s.innerHTML = `
+          <div class="pos">${escapeHtml(positions[i].label)}</div>
+          <div class="card" data-slot="${positions[i].posKey}">
+            <div class="backFace">
+              <div class="mandala"></div>
+              <div class="backText">THE WHEEL OF FORTUNE</div>
+            </div>
+            <div class="front">
+              <div class="crest">
+                <div class="num">MAJOR</div>
+                <div class="ori">正位</div>
+              </div>
+              <div class="name">—</div>
+              <div class="art" aria-hidden="true"></div>
+              <div class="keywords"></div>
+            </div>
+          </div>
+        `;
+        ui.spread.appendChild(s);
+        ui.deckInnerSlots.push(s.querySelector(".card"));
+      }
+    }
+
+    function renderProgressPills(){
+      ui.steps.innerHTML = "";
+      const total = (mode==="one") ? 1 : 3;
+      for(let i=0;i<total;i++){
+        const pill=document.createElement("div");
+        pill.className = "pill" + (i===0 ? "" : "");
+        ui.steps.appendChild(pill);
+      }
+    }
+
+    function updateProgress(){
+      const total = (mode==="one") ? 1 : 3;
+      const idx = drawn.length;
+      const pills = ui.steps.querySelectorAll(".pill");
+      pills.forEach((p,i)=> p.classList.toggle("on", i < idx));
+      if(ui.progressText){
+        const label = (mode==="one") ? "一张牌" : "三张牌";
+        ui.progressText.textContent = canDraw
+          ? `抽牌中 · ${idx}/${total}（${label}）`
+          : `准备中 · ${idx}/${total}（${label}）`;
+      }
+    }
+
+    // -----------------------------
+    // Drag-to-draw animation
+    // -----------------------------
+    function resizeCanvas(){
+      const rect = ui.stage.getBoundingClientRect();
+      ui.canvas.width = Math.floor(rect.width * devicePixelRatio);
+      ui.canvas.height = Math.floor(rect.height * devicePixelRatio);
+      ui.canvas.style.width = rect.width + "px";
+      ui.canvas.style.height = rect.height + "px";
+      const ctx = ui.canvas.getContext("2d");
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+
+    function resizeTrailCanvas2(){
+      if(!ui.trailCanvas) return;
+      trailDpr = devicePixelRatio || 1;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ui.trailCanvas.width = Math.floor(w * trailDpr);
+      ui.trailCanvas.height = Math.floor(h * trailDpr);
+      ui.trailCanvas.style.width = w + "px";
+      ui.trailCanvas.style.height = h + "px";
+      const ctx = ui.trailCanvas.getContext("2d");
+      ctx.setTransform(trailDpr, 0, 0, trailDpr, 0, 0);
+    }
+
+    function drawTrail2(){
+      if(!ui.trailCanvas) return;
+      const ctx = ui.trailCanvas.getContext("2d");
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0,0,w,h);
+      if(trailPoints.length < 2) return;
+
+      // Draw glowing polyline with fading tail
+      const len = trailPoints.length;
+      ctx.globalCompositeOperation = "lighter";
+      for(let i=0;i<len-1;i++){
+        const a = trailPoints[i];
+        const b = trailPoints[i+1];
+        const t = i/(len-1);
+        const alpha = (1 - t) * 0.80;
+
+        ctx.lineWidth = (4.2 * (1 - t) + 1.0);
+        const grad = ctx.createLinearGradient(a.x,a.y,b.x,b.y);
+        grad.addColorStop(0, `rgba(181,140,255,${alpha})`);
+        grad.addColorStop(1, `rgba(109,227,255,${alpha*0.88})`);
+        ctx.strokeStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = "source-over";
+
+      // Neon pulse + sparks around the latest point
+      const last = trailPoints[len-1];
+      const now = performance.now();
+      for(let i=0;i<10;i++){
+        const ang = (Math.PI*2) * (i/10) + now/720;
+        const r = 10 + i*2;
+        const x = last.x + Math.cos(ang)*r*0.26;
+        const y = last.y + Math.sin(ang)*r*0.26;
+        ctx.fillStyle = `rgba(255,255,255,${0.10 + (1 - i/10)*0.08})`;
+        ctx.beginPath();
+        ctx.arc(x,y,1.2 + (i%3)*0.6,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    function scheduleTrailDraw(){
+      if(trailRaf) cancelAnimationFrame(trailRaf);
+      trailRaf = requestAnimationFrame(function loop(){
+        drawTrail2();
+        const now = performance.now();
+        if(now - trailLastMoveTs < 240){
+          trailRaf = requestAnimationFrame(loop);
+        }else{
+          trailActive = false;
+          trailPoints = trailPoints.slice(-10); // keep a richer tail
+        }
+      });
+    }
+
+    function onTrailPointerMove(ev){
+      if(!ui.trailCanvas) return;
+      const x = ev.clientX;
+      const y = ev.clientY;
+      trailPoints.push({ x, y });
+      if(trailPoints.length > 28) trailPoints.shift();
+
+      trailLastMoveTs = performance.now();
+      if(!trailActive){
+        trailActive = true;
+      }
+      scheduleTrailDraw();
+    }
+
+    function initRibbon(){
+      const rect = ui.stage.getBoundingClientRect();
+      const center = { x: rect.width/2, y: rect.height/2 };
+      ribbonPoints = new Array(10).fill(0).map((_,i)=>({
+        x: center.x, y: center.y, t: i/10
+      }));
+    }
+
+    function drawRibbon(){
+      const rect = ui.stage.getBoundingClientRect();
+      const canvas = ui.canvas;
+      const ctx = canvas.getContext("2d");
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0,0,w,h);
+
+      if(!isDragging) return;
+
+      // Update ribbon points with spring interpolation
+      const target = dragPointer;
+      for(let i=0;i<ribbonPoints.length;i++){
+        const p = ribbonPoints[i];
+        const t = i/(ribbonPoints.length-1);
+        const lag = 0.24 + 0.50*t; // farther points lag more
+        p.x += (target.x - p.x) * (1 - lag);
+        p.y += (target.y - p.y) * (1 - lag);
+      }
+
+      // Draw a glowing ribbon (polyline)
+      ctx.lineWidth = 3;
+      for(let i=0;i<ribbonPoints.length-1;i++){
+        const a = ribbonPoints[i];
+        const b = ribbonPoints[i+1];
+        const alpha = (1 - i/(ribbonPoints.length-1)) * 0.55;
+        const grad = ctx.createLinearGradient(a.x,a.y,b.x,b.y);
+        grad.addColorStop(0, `rgba(181,140,255,${alpha})`);
+        grad.addColorStop(1, `rgba(109,227,255,${alpha*0.9})`);
+        ctx.strokeStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(a.x,a.y);
+        ctx.lineTo(b.x,b.y);
+        ctx.stroke();
+      }
+
+      // Spark particles near pointer
+      const sparkCount = 10;
+      for(let i=0;i<sparkCount;i++){
+        const ang = (Math.PI*2) * ((i+1)/sparkCount) + performance.now()/850;
+        const r = 10 + i*1.2;
+        const x = target.x + Math.cos(ang)*r*0.35 + (Math.random()-0.5)*0.6;
+        const y = target.y + Math.sin(ang)*r*0.35 + (Math.random()-0.5)*0.6;
+        const s = 1.2 + (i%3)*0.6;
+        ctx.fillStyle = `rgba(255,255,255,${0.25})`;
+        ctx.beginPath();
+        ctx.arc(x,y,s,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    function pointerToStageXY(ev){
+      const rect = ui.stage.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      return { x, y, w: rect.width, h: rect.height };
+    }
+
+    function isInsideDropZone(pt){
+      const r = ui.dropZone.getBoundingClientRect();
+      const stage = ui.stage.getBoundingClientRect();
+      const x = pt.x + stage.left;
+      const y = pt.y + stage.top;
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+
+    function setDropZoneActive(active){
+      ui.dropZone.classList.toggle("on", active);
+      ui.dropZoneText.textContent = active ? "释放以召唤" : "释放抽牌";
+    }
+
+    function placeDragHandleInitial(){
+      const rect = ui.stage.getBoundingClientRect();
+      // Put it near deck slightly lower-right
+      ui.dragHandle.style.left = (rect.width/2 - 70) + "px";
+      ui.dragHandle.style.top  = (rect.height/2 - 20) + "px";
+    }
+
+    function lockHandle(disabled){
+      ui.dragHandle.classList.toggle("off", disabled);
+      ui.dragHandle.setAttribute("aria-disabled", disabled ? "true" : "false");
+      ui.dragHandle.style.pointerEvents = disabled ? "none" : "";
+    }
+
+    function attachDrag(){
+      resizeCanvas();
+      initRibbon();
+      placeDragHandleInitial();
+
+      const handle = ui.dragHandle;
+      let startOffset = { x:0, y:0 };
+
+      function onDown(ev){
+        if(!canDraw) return;
+        if(handle.getAttribute("aria-disabled") === "true") return;
+        if(drawn.length >= ((mode==="one")?1:3)) return;
+        if(ev.pointerType === "mouse" && ev.button !== 0) return;
+
+        handle.setPointerCapture(ev.pointerId);
+        isDragging = true;
+        ui.stage.classList.add("dragging");
+
+        const pt = pointerToStageXY(ev);
+        dragPointer = { x: pt.x, y: pt.y };
+        lastPointer = { x: pt.x, y: pt.y };
+
+        // Lock ribbon loop
+        if(animationRAF) cancelAnimationFrame(animationRAF);
+        function loop(){
+          drawRibbon();
+          animationRAF = requestAnimationFrame(loop);
+        }
+        animationRAF = requestAnimationFrame(loop);
+
+        // Prevent text selection
+        ev.preventDefault();
+
+        // Keep handle offset
+        const hrect = handle.getBoundingClientRect();
+        startOffset.x = ev.clientX - hrect.left;
+        startOffset.y = ev.clientY - hrect.top;
+
+        setDropZoneActive(isInsideDropZone({x:pt.x, y:pt.y}));
+      }
+
+      function onMove(ev){
+        if(!isDragging) return;
+        const pt = pointerToStageXY(ev);
+        dragPointer = { x: pt.x, y: pt.y };
+
+        // Move handle with slight trailing
+        const hx = ev.clientX - ui.stage.getBoundingClientRect().left - startOffset.x;
+        const hy = ev.clientY - ui.stage.getBoundingClientRect().top - startOffset.y;
+
+        // constrain to stage
+        const x = clamp(hx, 0, pt.w - handle.clientWidth);
+        const y = clamp(hy, 0, pt.h - handle.clientHeight);
+        handle.style.left = x + "px";
+        handle.style.top  = y + "px";
+
+        const active = isInsideDropZone({x:pt.x, y:pt.y});
+        setDropZoneActive(active);
+
+        lastPointer = dragPointer;
+      }
+
+      function onUp(ev){
+        if(!isDragging) return;
+        isDragging = false;
+        ui.stage.classList.remove("dragging");
+
+        setDropZoneActive(false);
+        if(animationRAF){
+          cancelAnimationFrame(animationRAF);
+          animationRAF = 0;
+        }
+        // Clear ribbon
+        const ctx = ui.canvas.getContext("2d");
+        const rect = ui.stage.getBoundingClientRect();
+        ctx.clearRect(0,0,rect.width,rect.height);
+
+        const pt = pointerToStageXY(ev);
+        const hit = isInsideDropZone({x:pt.x, y:pt.y});
+
+        // Snap handle back with elastic feel
+        // (CSS transition on snap is handled by direct style + setTimeout)
+        handle.style.transition = "left 260ms cubic-bezier(.2, .9, .2, 1), top 260ms cubic-bezier(.2, .9, .2, 1)";
+        const rectStage = ui.stage.getBoundingClientRect();
+        handle.style.left = (rectStage.width/2 - 70) + "px";
+        handle.style.top  = (rectStage.height/2 - 20) + "px";
+
+        setTimeout(()=>{
+          handle.style.transition = "";
+        }, 280);
+
+        if(hit){
+          triggerDrawWithAnimation();
+        }
+      }
+
+      handle.addEventListener("pointerdown", onDown);
+      window.addEventListener("pointermove", onMove, { passive:false });
+      window.addEventListener("pointerup", onUp);
+      // Keyboard support: space/enter to "draw" if inside zone is not possible
+      handle.addEventListener("keydown", (ev)=>{
+        if(ev.key === "Enter" || ev.key === " "){
+          ev.preventDefault();
+          if(handle.getAttribute("aria-disabled") === "true") return;
+          if(canDraw) triggerDrawWithAnimation();
+        }
+      });
+    }
+
+    function triggerDrawWithAnimation(){
+      if(!canDraw) return;
+      const total = (mode==="one") ? 1 : 3;
+      if(drawn.length >= total) return;
+
+      canDraw = false;
+      ui.btnAuto.disabled = true;
+      ui.hint.textContent = "星雾正在翻开牌面……";
+      lockHandle(true);
+
+      // Deck shuffle animation
+      ui.deck.classList.remove("shuffle");
+      void ui.deck.offsetWidth; // reflow
+      ui.deck.classList.add("shuffle");
+
+      // Flip card into next slot
+      const slotIndex = drawn.length;
+      const slotCard = ui.deckInnerSlots[slotIndex];
+
+      // Draw card from deckOrder
+      const id = deckOrder.shift();
+      const cardData = MAJOR[id];
+      const reversed = Math.random() < 0.42;
+
+      // Reveal card with timed sequence
+      slotCard.classList.add("isFlipping");
+
+      // Prepare card face
+      const front = slotCard.querySelector(".front");
+      const backFace = slotCard.querySelector(".backFace");
+      const nameEl = front.querySelector(".name");
+      const keywordsEl = front.querySelector(".keywords");
+      const oriEl = front.querySelector(".ori");
+      const numEl = front.querySelector(".num");
+
+      numEl.textContent = "MAJOR · " + String(cardData.num).padStart(2,'0');
+      nameEl.textContent = cardData.name;
+      keywordsEl.innerHTML = cardData.key.map(k=>`<div class="k">${escapeHtml(k)}</div>`).join("");
+      oriEl.textContent = reversed ? "逆位" : "正位";
+      oriEl.classList.toggle("reversed", reversed);
+
+      // Orientation influences interpretation; animate and then commit
+      const duration = 740;
+      setTimeout(()=>{
+        slotCard.classList.remove("isFlipping");
+        slotCard.classList.add("revealed");
+        slotCard.querySelector(".backFace").style.opacity = "0.0";
+        // commit to drawn
+        drawn.push({ card: cardData, reversed });
+
+        updateProgress();
+        // If done, build reading after short delay
+        const isDone = drawn.length >= total;
+        if(isDone){
+          ui.hint.textContent = "牌阵完成。以下为专业解析。";
+          canDraw = false;
+          ui.btnAuto.disabled = true;
+          lockHandle(true);
+          enterReadingView();
+          buildReading();
+        }else{
+          ui.hint.textContent = (drawStrategy === "auto")
+            ? "牌面继续翻开……"
+            : "请继续拖拽符印，释放抽取下一张牌。";
+          // Re-enable draw for auto controller or user
+          canDraw = true;
+          lockHandle(drawStrategy !== "drag");
+          if(drawStrategy === "drag") setDropZoneActive(false);
+          ui.btnAuto.disabled = (drawStrategy === "auto");
+          updateProgress();
+        }
+      }, duration);
+    }
+
+    // -----------------------------
+    // Reading generation (professional, structured)
+    // -----------------------------
+    function readingTextForCard(cardObj, reversed, positionLabel){
+      const base = reversed ? cardObj.reversed : cardObj.upright;
+      const dir = reversed ? "逆位" : "正位";
+      const keys = cardObj.key.join(" / ");
+
+      // Slightly vary by position to feel like a tarot flow
+      let positionFlavor = "";
+      if(positionLabel === "过去"){
+        positionFlavor = reversed
+          ? "这段经历可能在情绪或选择方式上埋下了“未完成的课题”。"
+          : "过去的推动力量正在形成你今天的习惯与直觉。";
+      }else if(positionLabel === "现在"){
+        positionFlavor = reversed
+          ? "此刻的阻碍更像是“卡在同一种模式里”。你需要把控制交还给更聪明的节奏。"
+          : "现在是把方向对齐的关键节点：你会更容易看到可行之路。";
+      }else if(positionLabel === "未来"){
+        positionFlavor = reversed
+          ? "未来的走向取决于你是否愿意调整旧的告别方式与收束行动。"
+          : "未来会朝着更清晰的结果展开：只要你按牌面指引执行。";
+      }else{
+        positionFlavor = reversed
+          ? "这张牌更像在提醒你：你以为在前进，其实是在绕回同一个结。"
+          : "这张牌给你的，是当下可依靠的“方向感”。";
+      }
+
+      // Action advice from keywords
+      const advice = reversed
+        ? "建议把注意力从“证明自己”转为“校准节奏”：列出你能做的下一步，并用一次诚实沟通或自我复盘来解除阻滞。"
+        : "建议你把意图具体化：写下一个可执行的小行动、设定一个时间点，然后持续推进；当结果尚未显化时，也要先肯定过程。";
+
+      return {
+        dir,
+        keys,
+        base,
+        positionFlavor,
+        advice
+      };
+    }
+
+    function buildOneCardReading(){
+      const pos = "当前";
+      const first = drawn[0];
+      const cardObj = first.card;
+      const txt = readingTextForCard(cardObj, first.reversed, pos);
+
+      const question = (ui.question.value || "").trim();
+      const qLine = question ? `你问的是：「${escapeHtml(question)}」。` : "你尚未填写具体问题，以下解析将以“当前指引”为主。";
+
+      return `
+        <div class="summary">
+          <div class="headline">核心指引（${txt.dir}）</div>
+          <div class="text">
+            ${qLine}
+            <br/>关键词：${escapeHtml(txt.keys)}。
+            <br/>${escapeHtml(txt.base)}
+          </div>
+        </div>
+        <div class="card-block">
+          <div class="top">
+            <div class="left">
+              <div class="posName">位置 · ${escapeHtml(pos)}</div>
+              <div class="cardName">${escapeHtml(cardObj.name)}</div>
+            </div>
+            <div class="cardVisual">
+              ${renderTarotMiniFace(cardObj, first.reversed)}
+              <div class="dir ${first.reversed ? "reversed" : ""}">${txt.dir}</div>
+            </div>
+          </div>
+          <p>
+            ${escapeHtml(txt.positionFlavor)}
+            <br/><br/>专业建议：
+            ${escapeHtml(txt.advice)}
+          </p>
+        </div>
+      `;
+    }
+
+    function buildThreeCardReading(){
+      const past = drawn[0];
+      const present = drawn[1];
+      const future = drawn[2];
+
+      const q = (ui.question.value || "").trim();
+      const qLine = q ? `你问的是：「${escapeHtml(q)}」。` : "你尚未填写具体问题，以下解析将基于“过去-现在-未来”的牌阵进行能量推演。";
+
+      const tPast = readingTextForCard(past.card, past.reversed, "过去");
+      const tPres = readingTextForCard(present.card, present.reversed, "现在");
+      const tFut = readingTextForCard(future.card, future.reversed, "未来");
+
+      // Synthesis: combine keywords and orient advice
+      const keywordsAll = [
+        ...past.card.key,
+        ...present.card.key,
+        ...future.card.key
+      ];
+      const uniqueKeys = Array.from(new Set(keywordsAll)).slice(0,7);
+
+      const overall = (() => {
+        const revCount = drawn.filter(d=>d.reversed).length;
+        if(revCount === 0){
+          return "你的能量比较顺畅：牌面倾向于“推进与显化”。接下来更适合直接行动与持续投入，别把等待当成否定。";
+        }
+        if(revCount === 1){
+          return "牌面提示存在一个关键的“校准点”。你会在调整某个沟通方式、节奏或边界后，开始明显变顺。";
+        }
+        if(revCount === 2){
+          return "牌面更像在提醒你：别让旧模式继续消耗你。先完成收束与内在重建，再谈加速。";
+        }
+        return "逆位较多：这是一个需要耐心与重构的阶段。你越诚实越能走出循环，越清晰越能迎来新路。";
+      })();
+
+      const action = (() => {
+        const presentReversed = present.reversed;
+        if(presentReversed){
+          return "行动建议：先做一次“现实对齐”（列清事实、补足信息），再做一次“情绪对齐”（允许自己慢一点）。用可执行的步骤替代反复猜测。";
+        }
+        return "行动建议：把你的决定落到计划里。用一个短周期目标（7-14天）检验方向；当你看见小结果，就会自然获得更强的信心。";
+      })();
+
+      return `
+        <div class="summary">
+          <div class="headline">牌阵总览</div>
+          <div class="text">
+            ${qLine}
+            <br/>整体关键词：${escapeHtml(uniqueKeys.join(" / "))}。
+            <br/>${escapeHtml(overall)}
+            <br/><br/>${escapeHtml(action)}
+          </div>
+        </div>
+
+        ${renderCardBlock("过去", past)}
+        ${renderCardBlock("现在", present)}
+        ${renderCardBlock("未来", future)}
+      `;
+    }
+
+    function tarotMiniTheme(cardNum){
+      const table = {
+        0:  { c1:"#7ed7ff", c2:"#3a65c4", sigil:"⚘", top:"🗻", bottom:"🐕", glow:"rgba(126,215,255,.85)" }, // 愚者
+        1:  { c1:"#b58cff", c2:"#5a3bb6", sigil:"✶", top:"🪄", bottom:"🜄", glow:"rgba(181,140,255,.88)" }, // 魔术师
+        2:  { c1:"#8ea0ff", c2:"#394f9e", sigil:"☾", top:"🌙", bottom:"🔮", glow:"rgba(154,170,255,.86)" }, // 女祭司
+        3:  { c1:"#ffb5d1", c2:"#a24a7c", sigil:"❀", top:"🌾", bottom:"🌹", glow:"rgba(255,181,209,.86)" }, // 女皇
+        4:  { c1:"#ffc78e", c2:"#a55d2f", sigil:"♜", top:"👑", bottom:"🧱", glow:"rgba(255,199,142,.86)" }, // 皇帝
+        5:  { c1:"#ffd894", c2:"#8f5f2d", sigil:"✚", top:"⛪", bottom:"📜", glow:"rgba(255,216,148,.84)" }, // 教皇
+        6:  { c1:"#ffa6bf", c2:"#8e3a6a", sigil:"❤", top:"👼", bottom:"💞", glow:"rgba(255,166,191,.86)" }, // 恋人
+        7:  { c1:"#9ac6ff", c2:"#3562ad", sigil:"⚑", top:"🐎", bottom:"🏁", glow:"rgba(154,198,255,.86)" }, // 战车
+        8:  { c1:"#ffcb94", c2:"#9a5b2f", sigil:"∞", top:"🦁", bottom:"🤲", glow:"rgba(255,203,148,.84)" }, // 力量
+        9:  { c1:"#c7b6ff", c2:"#5a4a9b", sigil:"🕯", top:"🧥", bottom:"🏔", glow:"rgba(199,182,255,.84)" }, // 隐者
+        10: { c1:"#9ce8ff", c2:"#2f6ca8", sigil:"☸", top:"☁", bottom:"🔁", glow:"rgba(156,232,255,.86)" }, // 命运之轮
+        11: { c1:"#d0b1ff", c2:"#5f3ea0", sigil:"⚖", top:"🗡", bottom:"⚖️", glow:"rgba(208,177,255,.86)" }, // 正义
+        12: { c1:"#87b7ff", c2:"#33559b", sigil:"☥", top:"🙃", bottom:"🌿", glow:"rgba(135,183,255,.84)" }, // 倒吊人
+        13: { c1:"#9db0c6", c2:"#3f4e63", sigil:"☠", top:"🐴", bottom:"🌅", glow:"rgba(157,176,198,.84)" }, // 死神
+        14: { c1:"#9ef4d0", c2:"#327f77", sigil:"⚗", top:"🏺", bottom:"💧", glow:"rgba(158,244,208,.84)" }, // 节制
+        15: { c1:"#f7a0a0", c2:"#8e2f4b", sigil:"⛓", top:"😈", bottom:"🔗", glow:"rgba(247,160,160,.84)" }, // 恶魔
+        16: { c1:"#ffb68a", c2:"#8f3b2f", sigil:"⚡", top:"🗼", bottom:"🔥", glow:"rgba(255,182,138,.86)" }, // 高塔
+        17: { c1:"#92d8ff", c2:"#2d5ca8", sigil:"✷", top:"⭐", bottom:"🏺", glow:"rgba(146,216,255,.86)" }, // 星星
+        18: { c1:"#9aa8ff", c2:"#3f4f9d", sigil:"☽", top:"🌕", bottom:"🌊", glow:"rgba(154,168,255,.86)" }, // 月亮
+        19: { c1:"#ffd889", c2:"#b06f2f", sigil:"☼", top:"🌻", bottom:"👶", glow:"rgba(255,216,137,.88)" }, // 太阳
+        20: { c1:"#f2b8ff", c2:"#7f4ea8", sigil:"🜁", top:"📯", bottom:"🪽", glow:"rgba(242,184,255,.86)" }, // 审判
+        21: { c1:"#9becc6", c2:"#347b6a", sigil:"◎", top:"🌍", bottom:"🌿", glow:"rgba(155,236,198,.84)" }  // 世界
+      };
+      return table.hasOwnProperty(cardNum) ? table[cardNum] : table[0];
+    }
+
+    function renderTarotMiniFace(cardObj, reversed){
+      const theme = tarotMiniTheme(cardObj.num || 0);
+      const c1 = theme.c1;
+      const c2 = theme.c2;
+      const sigil = theme.sigil;
+      const n = String(cardObj.num).padStart(2, "0");
+      return `
+        <div class="cardFaceMini ${reversed ? "reversed" : ""}" style="background:
+          radial-gradient(78px 54px at 50% 23%, rgba(255,255,255,.22), transparent 70%),
+          radial-gradient(110px 58px at 50% 82%, rgba(0,0,0,.28), transparent 74%),
+          linear-gradient(160deg, ${c1}, ${c2});">
+          <div class="rim"></div>
+          <div class="num">MAJOR ${n}</div>
+          <div class="motifTop">${theme.top}</div>
+          <div class="sigil">${sigil}</div>
+          <div class="motifBottom">${theme.bottom}</div>
+          <div class="glow" style="background:${theme.glow};"></div>
+          <div class="name"></div>
+        </div>
+      `;
+    }
+
+    function renderView1TarotBackground(){
+      if(!ui.view1TarotBg) return;
+      const makeCard = (cardObj) => {
+        const t = tarotMiniTheme(cardObj.num || 0);
+        return `
+          <div class="bgTarot" style="background:
+            radial-gradient(76px 52px at 50% 24%, rgba(255,255,255,.20), transparent 72%),
+            linear-gradient(160deg, ${t.c1}, ${t.c2});">
+            <div class="rim"></div>
+            <div class="mot t">${t.top}</div>
+            <div class="sig">${t.sigil}</div>
+            <div class="mot b">${t.bottom}</div>
+          </div>
+        `;
+      };
+      const cards = MAJOR.map(makeCard).join("");
+      ui.view1TarotBg.innerHTML = `
+        <div class="bgTrack t1">${cards}${cards}</div>
+        <div class="bgTrack t2">${cards}${cards}</div>
+      `;
+    }
+
+    function renderCardBlock(positionLabel, drawObj){
+      const cardObj = drawObj.card;
+      const txt = readingTextForCard(cardObj, drawObj.reversed, positionLabel);
+      const dir = txt.dir;
+      return `
+        <div class="card-block">
+          <div class="top">
+            <div class="left">
+              <div class="posName">位置 · ${escapeHtml(positionLabel)}</div>
+              <div class="cardName">${escapeHtml(cardObj.name)}</div>
+            </div>
+            <div class="cardVisual">
+              ${renderTarotMiniFace(cardObj, drawObj.reversed)}
+              <div class="dir ${drawObj.reversed ? "reversed" : ""}">${dir}</div>
+            </div>
+          </div>
+          <p>
+            ${escapeHtml(txt.base)}
+            <br/><br/>${escapeHtml(txt.positionFlavor)}
+            <br/><br/>专业建议：
+            ${escapeHtml(txt.advice)}
+          </p>
+        </div>
+      `;
+    }
+
+    function buildReading(){
+      if($("#readingBox")) $("#readingBox").remove();
+      const readingEmpty = ui.readingEmpty;
+      if(readingEmpty) readingEmpty.style.display = "none";
+      const box = document.createElement("div");
+      box.id = "readingBox";
+      box.classList.add("readingBoxAnimate");
+      box.innerHTML = (mode==="one") ? buildOneCardReading() : buildThreeCardReading();
+      ui.reading.appendChild(box);
+    }
+
+    // Create continuously falling background characters from user's question.
+    function stopCharFallEffect(){
+      if(charFallCleanupTimer) clearTimeout(charFallCleanupTimer);
+      charFallCleanupTimer = null;
+      if(charFallSpawnTimer) clearInterval(charFallSpawnTimer);
+      charFallSpawnTimer = null;
+      if(charFallRaf) cancelAnimationFrame(charFallRaf);
+      charFallRaf = 0;
+      charFallParticles = [];
+      if(ui.charFallBg) ui.charFallBg.innerHTML = "";
+    }
+
+    function startCharFallEffect(){
+      if(!ui.charFallBg || !ui.view3) return;
+      stopCharFallEffect();
+      charFallStartTs = 0;
+
+      let source = (ui.question.value || "").trim();
+      if(!source) source = "星雾之问";
+
+      const chars = Array.from(source).filter(ch => !/\\s/.test(ch));
+      const sourceChars = chars.length ? chars : Array.from("星雾之问");
+
+      const palette = [
+        "rgba(181,140,255,.95)",
+        "rgba(109,227,255,.95)",
+        "rgba(255,122,168,.92)",
+        "rgba(255,208,122,.92)"
+      ];
+
+      const rect = ui.charFallBg.getBoundingClientRect();
+      const W = Math.max(320, rect.width);
+      const H = Math.max(420, rect.height);
+      const MAX_ACTIVE = 120;
+      const laneCount = clamp(Math.floor(W / 32), 8, 28);
+      const laneStep = W / laneCount;
+
+      let streamIndex = 0;
+      let lastTs = 0;
+
+      const spawnPiece = () => {
+        if(!ui.charFallBg || ui.view3.style.display === "none") return;
+        if(charFallParticles.length >= MAX_ACTIVE){
+          const old = charFallParticles.shift();
+          if(old && old.el) old.el.remove();
+        }
+
+        const ch = sourceChars[streamIndex % sourceChars.length];
+        streamIndex++;
+        const piece = document.createElement("span");
+        piece.className = "charPiece";
+        piece.textContent = ch;
+
+        const fs = clamp(15 + Math.random() * 20, 15, 38);
+        const baseOp = 0.54 + Math.random() * 0.26;
+        const blur = 0.04 + Math.random() * 0.36;
+        const color = palette[Math.floor(Math.random() * palette.length)];
+        const lane = Math.floor(Math.random() * laneCount);
+        const x = lane * laneStep + laneStep * (0.15 + Math.random() * 0.70);
+
+        piece.style.fontSize = fs.toFixed(1) + "px";
+        piece.style.opacity = baseOp.toFixed(2);
+        piece.style.filter = "blur(" + blur.toFixed(2) + "px)";
+        piece.style.color = color;
+        piece.style.willChange = "transform, opacity";
+
+        ui.charFallBg.appendChild(piece);
+
+        charFallParticles.push({
+          el: piece,
+          x,
+          y: -32 - Math.random() * 70,
+          driftAmp: 4 + Math.random() * 12,
+          driftFreq: 0.9 + Math.random() * 1.6,
+          driftPhase: Math.random() * Math.PI * 2,
+          vy: 45 + Math.random() * 90,
+          ay: 110 + Math.random() * 210,
+          baseOp,
+          ageMs: 0,
+          lifeMs: 8000 + Math.random() * 5200
+        });
+      };
+
+      const update = (ts) => {
+        if(!ui.charFallBg || ui.view3.style.display === "none") return;
+        if(!charFallStartTs) charFallStartTs = ts;
+        if(!lastTs) lastTs = ts;
+        const dt = clamp((ts - lastTs) / 1000, 1/120, 1/30);
+        lastTs = ts;
+
+        const particles = charFallParticles;
+        if(particles.length === 0){
+          charFallRaf = 0;
+          return;
+        }
+
+        for(let i=0;i<particles.length;i++){
+          const p = particles[i];
+          p.ageMs += dt * 1000;
+          p.vy += p.ay * dt;
+          p.y += p.vy * dt;
+
+          const drift = Math.sin((p.ageMs / 1000) * p.driftFreq + p.driftPhase) * p.driftAmp;
+          const xNow = clamp(p.x + drift, 0, W - 8);
+          p.el.style.transform = `translate3d(${xNow.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+
+          const fadeIn = clamp(p.ageMs / 420, 0, 1);
+          const nearBottom = clamp((p.y - H * 0.72) / (H * 0.36), 0, 1);
+          const lifeFade = clamp((p.ageMs - p.lifeMs * 0.68) / (p.lifeMs * 0.32), 0, 1);
+          const alpha = p.baseOp * fadeIn * (1 - Math.max(nearBottom, lifeFade));
+          p.el.style.opacity = Math.max(0, alpha).toFixed(3);
+
+          if(p.y > (H + 52) || p.ageMs > p.lifeMs){
+            p.el.remove();
+            particles.splice(i,1);
+            i--;
+          }
+        }
+
+        const tSec = (ts - charFallStartTs) / 1000;
+        if(tSec > 7200){
+          // Extremely long safety cap; normal stop is handled when leaving view3.
+          stopCharFallEffect();
+          return;
+        }
+
+        charFallRaf = requestAnimationFrame(update);
+      };
+
+      for(let i=0;i<Math.min(22, sourceChars.length * 2);i++) spawnPiece();
+      charFallSpawnTimer = setInterval(spawnPiece, 110);
+      charFallRaf = requestAnimationFrame(update);
+    }
+
+    function enterReadingView(){
+      if(!ui.view1 || !ui.view2 || !ui.view3) return;
+      ui.view1.style.display = "none";
+      ui.view2.style.display = "none";
+      ui.view3.style.display = "block";
+
+      // Start background effect after layout is applied.
+      requestAnimationFrame(()=>{
+        if(ui.trailCanvas){
+          resizeTrailCanvas2();
+          const ctx = ui.trailCanvas.getContext("2d");
+          ctx.clearRect(0,0,ui.trailCanvas.width,ui.trailCanvas.height);
+        }
+        startCharFallEffect();
+      });
+    }
+
+    // -----------------------------
+    // Start/Reset
+    // -----------------------------
+    // -----------------------------
+    // View2 (选牌) selection helpers
+    // -----------------------------
+    const pickPositionsThree = ["过去", "现在", "未来"];
+    function getPickPositionLabel(idx){
+      if(mode === "one") return "当前";
+      return pickPositionsThree[idx] || "位置";
+    }
+
+    function getSelectTotal(){
+      return mode === "one" ? 1 : 3;
+    }
+
+    function clearReadingUI(){
+      if($("#readingBox")) $("#readingBox").remove();
+      if(ui.readingEmpty) ui.readingEmpty.style.display = "block";
+    }
+
+    function renderSelectSteps(){
+      if(!ui.steps2) return;
+      ui.steps2.innerHTML = "";
+      const total = getSelectTotal();
+      for(let i=0;i<total;i++){
+        const pill = document.createElement("div");
+        pill.className = "pill";
+        ui.steps2.appendChild(pill);
+      }
+    }
+
+    function updateSelectProgress(){
+      const total = getSelectTotal();
+      if(ui.steps2){
+        const pills = ui.steps2.querySelectorAll(".pill");
+        pills.forEach((p,i)=> p.classList.toggle("on", i < drawn.length));
+      }
+      if(ui.selectProgressText){
+        const label = (mode==="one") ? "一张" : "三张";
+        ui.selectProgressText.textContent = drawn.length >= total
+          ? "已完成 · 进入解析"
+          : `选择中 · ${drawn.length}/${total}（${label}）`;
+      }
+    }
+
+    function renderPickedPreview(){
+      if(!ui.pickedPreview) return;
+      ui.pickedPreview.innerHTML = "";
+      drawn.forEach((d, idx)=>{
+        const pos = getPickPositionLabel(idx);
+        const dir = d.reversed ? "逆位" : "正位";
+        const chip = document.createElement("div");
+        chip.className = "pickedChip";
+        chip.textContent = `${pos} · ${d.card.name}（${dir}）`;
+        ui.pickedPreview.appendChild(chip);
+      });
+    }
+
+    function stopSelectionScene(){
+      selectRunning = false;
+      if(selectSpawnTimer) clearInterval(selectSpawnTimer);
+      selectSpawnTimer = null;
+      for(let i=0;i<fallFirstSpawnTimers.length;i++){
+        clearTimeout(fallFirstSpawnTimers[i]);
+      }
+      fallFirstSpawnTimers = [];
+      selectAutoRunning = false;
+      if(ui.fallingDeck) ui.fallingDeck.innerHTML = "";
+      fallSlotXs = [];
+      fallSlotBusy = [];
+      fallSlotFirstSpawned = [];
+      fallCardsActive = [];
+      if(fallCardsRaf) cancelAnimationFrame(fallCardsRaf);
+      fallCardsRaf = 0;
+    }
+
+    function spawnFallingCard(forcedSlotIdx = -1){
+      if(!selectRunning) return;
+      if(!ui.fallingDeck || !ui.selectScene) return;
+      if(!fallSlotXs || fallSlotXs.length === 0) return;
+
+      // Continuous flow + hard lane lock: one active card per lane.
+      let slotIdx = -1;
+      if(forcedSlotIdx >= 0 && forcedSlotIdx < fallSlotXs.length){
+        if(fallSlotBusy[forcedSlotIdx] === true) return;
+        slotIdx = forcedSlotIdx;
+      }else{
+        const free = [];
+        for(let i=0;i<fallSlotBusy.length;i++){
+          if(fallSlotBusy[i] === false && fallSlotFirstSpawned[i] === true) free.push(i);
+        }
+        if(free.length === 0) return;
+        slotIdx = free[Math.floor(Math.random() * free.length)];
+      }
+      fallSlotBusy[slotIdx] = true;
+
+      const sceneRect = ui.selectScene.getBoundingClientRect();
+      const el = document.createElement("div");
+      el.className = "card fallCard";
+      el.dataset.picked = "0";
+      el.dataset.slotIdx = String(slotIdx);
+      // JS-driven animation (ensures we always see motion).
+      el.style.animation = "none";
+
+      el.innerHTML = `
+        <div class="backFace">
+          <div class="mandala"></div>
+          <div class="backText">THE WHEEL OF FORTUNE</div>
+        </div>
+      `;
+
+      const s = fallCardScaleFixed;
+      // Uniform falling speed (random lane, not random acceleration).
+      const dur = 3600;
+      // Strict no overlap: no horizontal travel.
+      const dx = 0;
+      const rot = 0;
+      // Start slightly above the visible box so motion is noticeable.
+      const startY = -110;
+      const travelY = sceneRect.height + 260;
+
+      const x = fallSlotXs[slotIdx];
+
+      el.style.left = x.toFixed(1) + "px";
+      el.style.top = "0px";
+
+      // Set initial transform so the movement is visible immediately.
+      el.style.transform = `translate3d(0, ${startY.toFixed(0)}px, 0) rotate(0deg) scale(${s.toFixed(2)})`;
+      el.style.opacity = "0.98";
+
+      ui.fallingDeck.appendChild(el);
+
+      fallCardsActive.push({
+        el,
+        slotIdx,
+        s,
+        startY,
+        travelY,
+        durMs: dur,
+        startTs: performance.now(),
+        paused: false,
+        pauseStartTs: 0
+      });
+      ensureFallingCardsLoop();
+    }
+
+    function updateFallingCardsLoop(ts){
+      if(!selectRunning){
+        fallCardsRaf = 0;
+        return;
+      }
+      if(!ui.view2 || ui.view2.style.display === "none"){
+        fallCardsRaf = requestAnimationFrame(updateFallingCardsLoop);
+        return;
+      }
+      if(fallCardsActive.length === 0){
+        fallCardsRaf = 0;
+        return;
+      }
+
+      const tNow = ts || performance.now();
+      for(let i=fallCardsActive.length-1;i>=0;i--){
+        const p = fallCardsActive[i];
+        if(!p || !p.el || !p.el.isConnected){
+          const idx = p && typeof p.slotIdx === "number" ? p.slotIdx : -1;
+          if(idx >= 0 && fallSlotBusy[idx] === true) fallSlotBusy[idx] = false;
+          fallCardsActive.splice(i,1);
+          continue;
+        }
+        if(p.el.dataset.picked === "1"){
+          // Click handler should remove the element; just skip.
+          continue;
+        }
+        if(p.paused){
+          continue;
+        }
+
+        const u = clamp((tNow - p.startTs) / p.durMs, 0, 1);
+        const y = p.startY + (p.travelY - p.startY) * u;
+
+        p.el.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) rotate(0deg) scale(${p.s.toFixed(2)})`;
+
+        p.el.style.opacity = "0.95";
+
+        if(u >= 1){
+          const idx = p.slotIdx;
+          if(idx >= 0 && fallSlotBusy[idx] === true) fallSlotBusy[idx] = false;
+          try{ p.el.remove(); }catch(_e){}
+          fallCardsActive.splice(i,1);
+        }
+      }
+
+      fallCardsRaf = requestAnimationFrame(updateFallingCardsLoop);
+    }
+
+    function ensureFallingCardsLoop(){
+      if(fallCardsRaf) return;
+      fallCardsRaf = requestAnimationFrame(updateFallingCardsLoop);
+    }
+
+    function selectNextCardFromClick(cardEl){
+      if(!selectRunning) return;
+      const total = getSelectTotal();
+      if(drawn.length >= total) return;
+      if(!cardEl || cardEl.dataset.picked === "1") return;
+
+      const idx = parseInt(cardEl.dataset.slotIdx || "-1", 10);
+      if(idx >= 0 && fallSlotBusy[idx] === true) fallSlotBusy[idx] = false;
+      cardEl.dataset.picked = "1";
+
+      const id = deckOrder.shift();
+      const cardData = MAJOR[id];
+      const reversed = Math.random() < 0.42;
+      drawn.push({ card: cardData, reversed });
+
+      try{ cardEl.remove(); }catch(_e){}
+
+      renderPickedPreview();
+      updateSelectProgress();
+
+      if(drawn.length >= total){
+        stopSelectionScene();
+        enterReadingView();
+        buildReading();
+      }
+    }
+
+    async function autoSelectLoop(){
+      const total = getSelectTotal();
+      ui.btnAutoSelect.disabled = true;
+      selectAutoRunning = true;
+      while(selectAutoRunning && selectRunning && drawn.length < total){
+        const nextEl = ui.fallingDeck ? ui.fallingDeck.querySelector(".fallCard") : null;
+        if(nextEl){
+          selectNextCardFromClick(nextEl);
+        }else{
+          await new Promise(r=>setTimeout(r, 220));
+          continue;
+        }
+        await new Promise(r=>setTimeout(r, 900));
+      }
+    }
+
+    function startSelectionScene(){
+      stopSelectionScene();
+      selectRunning = true;
+      selectAutoRunning = false;
+
+      // Build fixed slot columns for strict no-overlap spawning.
+      if(ui.selectScene){
+        const rect = ui.selectScene.getBoundingClientRect();
+        const cardW = 170;
+        const s = fallCardScaleFixed;
+        const step = cardW * s + 22;
+        const cols = Math.max(1, Math.floor((rect.width - 20) / step));
+        fallSlotXs = [];
+        for(let i=0;i<cols;i++){
+          fallSlotXs.push(10 + i * step);
+        }
+        fallSlotBusy = new Array(cols).fill(false);
+        fallSlotFirstSpawned = new Array(cols).fill(false);
+      }
+
+      renderSelectSteps();
+      renderPickedPreview();
+      updateSelectProgress();
+
+      for(let i=0;i<fallSlotXs.length;i++){
+        const delay = 1000 + Math.random() * 500;
+        const tid = setTimeout(()=>{
+          if(!selectRunning) return;
+          if(fallSlotBusy[i] === true) return;
+          fallSlotFirstSpawned[i] = true;
+          spawnFallingCard(i);
+        }, delay);
+        fallFirstSpawnTimers.push(tid);
+      }
+
+      selectSpawnTimer = setInterval(()=>{
+        if(!selectRunning) return;
+        spawnFallingCard();
+      }, 120);
+    }
+
+    function setMode(next){
+      mode = next;
+      ui.modeOne.setAttribute("aria-pressed", mode==="one" ? "true":"false");
+      ui.modeThree.setAttribute("aria-pressed", mode==="three" ? "true":"false");
+      stopSelectionScene();
+      drawn = [];
+      deckOrder = [];
+      canDraw = false;
+      drawStrategy = "drag";
+
+      ui.view1.style.display = "block";
+      ui.view2.style.display = "none";
+      ui.view3.style.display = "none";
+
+      stopCharFallEffect();
+      clearReadingUI();
+
+      trailPoints = [];
+      if(trailRaf) cancelAnimationFrame(trailRaf);
+      trailRaf = 0;
+
+      if(ui.hint){
+        ui.hint.textContent = "点击「开始守望」，进入选牌界面（点击牌背 / 或右上自动选取）。";
+      }
+      if(ui.selectProgressText) ui.selectProgressText.textContent = "等待开始";
+      if(ui.pickedPreview) ui.pickedPreview.innerHTML = "";
+      renderSelectSteps();
+    }
+
+    function start(){
+      const total = getSelectTotal();
+      drawn = [];
+
+      // Shuffle deck order for this round (consumed sequentially on each click).
+      const order = Array.from({length: MAJOR.length}, (_,i)=>i);
+      shuffleInPlace(order);
+      deckOrder = order.slice(0, total);
+
+      // Switch to view2 selection
+      ui.view1.style.display = "none";
+      ui.view2.style.display = "block";
+      ui.view3.style.display = "none";
+
+      stopCharFallEffect();
+      clearReadingUI();
+
+      if(ui.btnAutoSelect) ui.btnAutoSelect.disabled = false;
+      if(ui.selectHint) ui.selectHint.textContent = "点击落下的塔罗牌背，完成选择。";
+
+      trailPoints = [];
+      if(trailRaf) cancelAnimationFrame(trailRaf);
+      trailRaf = 0;
+
+      renderSelectSteps();
+      renderPickedPreview();
+      updateSelectProgress();
+
+      startSelectionScene();
+    }
+
+    function resetAll(){
+      stopSelectionScene();
+      drawn = [];
+      deckOrder = [];
+      canDraw = false;
+      drawStrategy = "drag";
+
+      ui.view1.style.display = "block";
+      ui.view2.style.display = "none";
+      ui.view3.style.display = "none";
+
+      stopCharFallEffect();
+      clearReadingUI();
+
+      if(ui.pickedPreview) ui.pickedPreview.innerHTML = "";
+      if(ui.selectProgressText) ui.selectProgressText.textContent = "等待开始";
+      if(ui.hint) ui.hint.textContent = "选择牌阵流程后，点击「开始守望」进入选牌界面。";
+
+      trailPoints = [];
+      if(trailRaf) cancelAnimationFrame(trailRaf);
+      trailRaf = 0;
+
+      renderSelectSteps();
+    }
+
+    async function autoDraw(){
+      if(!canDraw) return;
+      const total = (mode==="one") ? 1 : 3;
+      // Sequential draw to keep animations
+      while(drawn.length < total){
+        if(!canDraw) break;
+        triggerDrawWithAnimation();
+        // wait for flip completion approx
+        await new Promise(r=>setTimeout(r, 900));
+      }
+    }
+
+    // -----------------------------
+    // Setup
+    // -----------------------------
+    ui.modeOne.addEventListener("click", ()=>setMode("one"));
+    ui.modeThree.addEventListener("click", ()=>setMode("three"));
+    ui.btnStart.addEventListener("click", start);
+    ui.btnReset.addEventListener("click", resetAll);
+    ui.btnReset2.addEventListener("click", resetAll);
+    ui.btnAuto.addEventListener("click", ()=>{
+      drawStrategy = "auto";
+      ui.btnAuto.disabled = true;
+      lockHandle(true);
+      autoDraw();
+    });
+
+    // View2 selection interactions
+    if(ui.btnAutoSelect){
+      ui.btnAutoSelect.addEventListener("click", ()=>{
+        if(!selectRunning) return;
+        if(selectAutoRunning) return;
+        ui.btnAutoSelect.disabled = true;
+        autoSelectLoop();
+      });
+    }
+    if(ui.fallingDeck){
+      ui.fallingDeck.addEventListener("pointerdown", (ev)=>{
+        const cardEl = ev.target && ev.target.closest ? ev.target.closest(".fallCard") : null;
+        if(cardEl){
+          selectNextCardFromClick(cardEl);
+        }
+      });
+      ui.fallingDeck.addEventListener("pointerover", (ev)=>{
+        const cardEl = ev.target && ev.target.closest ? ev.target.closest(".fallCard") : null;
+        if(!cardEl) return;
+        const p = fallCardsActive.find(item => item && item.el === cardEl);
+        if(!p || p.paused) return;
+        p.paused = true;
+        p.pauseStartTs = performance.now();
+      });
+      ui.fallingDeck.addEventListener("pointerout", (ev)=>{
+        const cardEl = ev.target && ev.target.closest ? ev.target.closest(".fallCard") : null;
+        if(!cardEl) return;
+        const toEl = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest(".fallCard") : null;
+        if(toEl === cardEl) return;
+        const p = fallCardsActive.find(item => item && item.el === cardEl);
+        if(!p || !p.paused) return;
+        const now = performance.now();
+        const pausedFor = Math.max(0, now - (p.pauseStartTs || now));
+        p.startTs += pausedFor;
+        p.pauseStartTs = 0;
+        p.paused = false;
+      });
+    }
+
+    window.addEventListener("pointermove", onTrailPointerMove, { passive:true });
+
+    // Initialize
+    ui.view1.style.display = "block";
+    ui.view2.style.display = "none";
+    ui.view3.style.display = "none";
+    stopCharFallEffect();
+    if(ui.selectProgressText) ui.selectProgressText.textContent = "等待开始";
+    if(ui.pickedPreview) ui.pickedPreview.innerHTML = "";
+    renderSelectSteps();
+    renderView1TarotBackground();
+    clearReadingUI();
+    resizeTrailCanvas2();
+    if(ui.trailCanvas){
+      const tctx = ui.trailCanvas.getContext("2d");
+      tctx.clearRect(0,0,ui.trailCanvas.width,ui.trailCanvas.height);
+    }
+    renderSlots();
+    renderProgressPills();
+    updateProgress();
+    lockHandle(true);
+    if(ui.dropZone){
+      const tag = ui.dropZone.querySelector(".tag");
+      if(tag) tag.textContent = "自动翻牌";
+    }
+    attachDrag();
+    window.addEventListener("resize", ()=>{
+      resizeCanvas();
+      initRibbon();
+      placeDragHandleInitial();
+      if(ui.trailCanvas){
+        resizeTrailCanvas2();
+        const ctx = ui.trailCanvas.getContext("2d");
+        ctx.clearRect(0,0,ui.trailCanvas.width,ui.trailCanvas.height);
+      }
+    });
+  </script>
+</body>
+</html>
+
